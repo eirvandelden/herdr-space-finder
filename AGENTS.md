@@ -2,7 +2,7 @@
 
 ## What this is
 
-A herdr-app mod that finds a tab fast from the keyboard. It opens as a popup in filter mode: `b` blocked, `d` done, `w` working, `i` idle, `a` all. `/` starts a fuzzy search. Tabs show under their space; a worktree space nests under its main checkout. Etienne and anyone who installs the mod by clone and symlink use it. It is cloned from Herdr's shipped picker and stays diff-able against it.
+A herdr-app mod that finds a tab fast from the keyboard. It opens as a window in filter mode: `b` blocked, `d` done, `w` working, `i` idle, `a` all. `/` starts a fuzzy search. Tabs show under their space; a worktree space nests under its main checkout. Etienne and anyone who installs the mod by clone and symlink use it. It is cloned from Herdr's shipped picker and stays diff-able against it.
 
 ## Domain
 
@@ -11,7 +11,7 @@ Terms are in `GLOSSARY.md`: filter, query, filter mode, search mode, chip, place
 - The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
 - A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
 - A worktree space nests only when it and a main checkout of the same `[machine, repo]` both have answers. Otherwise it shows flat.
-- A failed or timed-out git call changes nothing. Every git call has a 5-second timeout, so a sleeping machine never stalls the popup.
+- A failed or timed-out git call changes nothing. Every git call has a 5-second timeout, so a sleeping machine never stalls the finder.
 - `rows()` is the only row-building function. Key handling lives in `onKey()`.
 
 ## Commands

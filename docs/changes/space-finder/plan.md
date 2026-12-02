@@ -8,7 +8,7 @@ In herdr-app, Etienne cannot reach "the tabs that need him" from the keyboard th
 
 ## Proposed outcome
 
-A separate herdr-app mod, `space-finder`, in its own releasable public repository `eirvandelden/herdr-space-finder`. It opens as a popup in filter mode with the old finder's modal keys. `/` starts a fuzzy search. Tabs show grouped under space headers, and each worktree space is indented under its main checkout's space. Filter chips with counts show where work waits. Anyone can install it by clone and symlink, like herdr-space-folders. The repository is set up like Etienne's other personal repositories: AGENTS.md, licenses, README, CHANGELOG, ESLint, node tests, CI, Dependabot and lefthook.
+A separate herdr-app mod, `space-finder`, in its own releasable public repository `eirvandelden/herdr-space-finder`. It opens as a window in filter mode with the old finder's modal keys. `/` starts a fuzzy search. Tabs show grouped under space headers, and each worktree space is indented under its main checkout's space. Filter chips with counts show where work waits. Anyone can install it by clone and symlink, like herdr-space-folders. The repository is set up like Etienne's other personal repositories: AGENTS.md, licenses, README, CHANGELOG, ESLint, node tests, CI, Dependabot and lefthook.
 
 ## Affected users and systems
 
@@ -37,13 +37,13 @@ Repository setup:
 - `package.json` (`"type": "module"`, scripts `test` and `lint`, devDependencies `eslint` and `@eslint/js`), `package-lock.json`, `eslint.config.js`.
 - `test/` with the node test runner and a module-resolve hook that maps `herdr`, `gpui-kit` and `gpui-base` to stubs.
 - `.github/workflows/ci.yml` (ESLint and `node --test` on push and pull request), `.github/workflows/dependabot-automerge.yml` (copied from journal_administration), `.github/dependabot.yml` (npm and github-actions, weekly, 7-day cooldown).
-- `lefthook.yml` with the dotfiles remote config, plus a `herdr-app check` pre-push job.
+- `lefthook.yml` with the dotfiles remote config, plus the repository's own pre-push jobs: `npm test`, and `herdr-app check` that blocks the push when the check fails and skips only when `herdr-app` is missing. Hooks installed with `lefthook install`. No `lefthook-local.yml` is tracked.
 - `REVIEW.md` from the new-repo-setup skill, `.claude/settings.json`, `.gitignore` (`node_modules/`, generated `*.d.ts`, Claude session state).
 - `GLOSSARY.md` with the terms agreed in this plan.
 
 The mod, `mods/space-finder/`:
 
-- `mod.json` (popup at the top, like the picker) and `jsconfig.json`.
+- `mod.json` (a window, not the picker's popup: the host closes a popup on Esc before the mod sees it) and `jsconfig.json`.
 - Filter mode and search mode, the filter keys, Up/Down/Enter, Esc, ctrl-d.
 - Fuzzy search, ranked.
 - Tabs grouped under space headers; worktree spaces nested under their main checkout on every machine; a cache of the worktree answers in shared state.
@@ -116,6 +116,10 @@ The mod, `mods/space-finder/`:
 - When git cannot be asked (a machine does not answer), the space keeps its cached git answer and stays nested; it shows flat only when no answer was ever known — worktrees rarely change, and stable rows were the reason for the cache. This refines "an unreachable machine leaves its spaces flat".
 - Glossary terms agreed as listed in `### Domain terms` — one vocabulary across plan, code and README.
 - Riskiest part: git calls slowing the popup; every git exec gets a 5-second timeout and a manual check runs with a remote machine asleep — a dead machine must never stall the finder.
+
+(Amendment, 2026-12-02.)
+
+- Lefthook: the dotfiles remote config, like journal_administration, plus repository jobs only: pre-push `npm test` and a `herdr-app check` whose failure blocks the push; no tracked `lefthook-local.yml` — Etienne chose repo jobs only, as the new-repo-setup skill keeps `lefthook-local.yml` untracked. The first `herdr-app check` job ran `check || echo skipped`, so a failing check passed the push.
 
 ## Flagged concerns
 
@@ -335,7 +339,7 @@ Not checked: herdr-space-finder is JavaScript and declined a type checker; JSDoc
 - No earlier fold while a query is set (the decided "unfolded while searching", made concrete).
 - `close()` becomes `leave()`: `herdr.d.ts` reserves `async close(cx)` for host cleanup.
 - Remote spaces: `exec(..., { on: machine })` with the space's `machine`; places keyed by `[machine, cwd]`, so the same path on two machines never nests across them.
-- `mod.json`: the picker's popup (`at: "top"`, offset 40, width 640, height 0.8), title "Space finder", `cloned_from: { name: "picker" }` with the installed version.
+- `mod.json`: a window overlay (`kind: "window"`, width 640, no height so the list sets the size), title "Space finder", `cloned_from: { name: "picker" }` with the installed version.
 
 ## Integration points
 
@@ -352,7 +356,7 @@ Not checked: herdr-space-finder is JavaScript and declined a type checker; JSDoc
 All new.
 
 - `mods/space-finder/main.js` — the finder (picker copy plus the design above), Apache header line marking it as a changed copy.
-- `mods/space-finder/mod.json` — popup spec, title, `cloned_from`.
+- `mods/space-finder/mod.json` — window spec, title, `cloned_from`.
 - `mods/space-finder/jsconfig.json` — copied from the picker, for the editor.
 - `package.json`, `package-lock.json` — `"type": "module"`; scripts `test` (`node --import ./test/register.js --test test/*.test.js`, so stubs and helpers do not run as tests) and `lint` (`eslint .`); devDependencies `eslint`, `@eslint/js`.
 - `eslint.config.js` — `@eslint/js` recommended, ES2022 modules.
@@ -408,6 +412,7 @@ All new.
 - Empty filter shows "No blocked tabs" and the new rows → `test/space_finder.test.js` `an empty filter says so and keeps the new rows`
 - Earlier fold → `test/space_finder.test.js` `quiet spaces fold under earlier and show while searching`
 - Lint, tests, load → check: `npm run lint && npm test` locally and green CI; `herdr-app check mods/space-finder` exits 0.
+- Lefthook guards the push → check: `lefthook install`, then `lefthook run pre-push` passes; with `mods/space-finder/main.js` broken on purpose (not committed), `lefthook run pre-push` fails on `herdr-app check`; the file is restored afterwards.
 - Esc, `/` on Dvorak, nesting, asleep machine in the real app → check: step 10 by hand, results in the PR body.
 - Query count: not affected — no database.
 - Invariant: a shown git answer never changes while open, enforced by `refresh()` → `test/space_finder.test.js` `a changed git answer does not move rows while open`
