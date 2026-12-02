@@ -207,7 +207,6 @@ export default class SpaceFinder extends View {
     else trees.sort((a, b) => byBlocked(a, b) || byIndex(a, b));
     const out = [];
     const add = (t) => {
-      const lone = !t.kids.length;
       out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length });
       for (const c of t.main.ctxs) out.push({ kind: "ctx", ...c, depth: 0 });
       const shown = t.kids.filter((k) => k.ctxs.length);
@@ -215,7 +214,6 @@ export default class SpaceFinder extends View {
         out.push({ kind: "head", w: k.w, depth: 1, tree: n === shown.length - 1 ? "└─" : "├─", dim: false });
         for (const c of k.ctxs) out.push({ kind: "ctx", ...c, depth: 1 });
       });
-      return lone;
     };
     const busy = trees.filter((t) => q || t.busy);
     const quiet = trees.filter((t) => !q && !t.busy);
@@ -290,8 +288,12 @@ export default class SpaceFinder extends View {
     const ps = panes();
     const places = new Map();
     for (const w of spaces()) places.set(where(w, ps), w);
-    const queues = Object.groupBy([...places.keys()], (key) => JSON.parse(key)[0] ?? "");
-    await Promise.all(Object.values(queues).map(async (keys) => {
+    const queues = new Map();
+    for (const key of places.keys()) {
+      const machine = JSON.parse(key)[0];
+      queues.set(machine, [...(queues.get(machine) ?? []), key]);
+    }
+    await Promise.all([...queues.values()].map(async (keys) => {
       for (const key of keys) await this.learn(key, places, cx);
     }));
   }

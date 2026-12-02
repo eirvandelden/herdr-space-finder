@@ -103,3 +103,29 @@ export const tabNames = (finder) => finder.rows().filter((r) => r.kind === "ctx"
 
 /** Space names shown as headers, in order. */
 export const headers = (finder) => finder.rows().filter((r) => r.kind === "head").map((r) => r.w.name);
+
+/** Every string a render put in the element tree, in order. */
+export function texts(node) {
+  if (typeof node === "string") return [node];
+  if (!node || typeof node !== "object" || !node.$children) return [];
+  return node.$children.flatMap(texts);
+}
+
+export const renderTexts = (finder) => texts(finder.render());
+
+/** Registers what `git rev-parse` answers for a place. `top` defaults to the place itself. */
+export function gitAnswer({ cwd, machine = null, top = cwd, common = `${top}/.git` }) {
+  fixture.git[`${machine ?? ""}|${cwd}`] = { stdout: `${top}\n${common}\n` };
+}
+
+/** The cache key of a place, as the finder writes it. */
+export const placeKey = (cwd, machine = null) => JSON.stringify([machine, cwd]);
+
+/** The cached answer of a main checkout or worktree, as the finder stores it. */
+export const cached = (cwd, common, machine = null) => ({
+  [placeKey(cwd, machine)]: { repo: JSON.stringify([machine, common]), linked: common !== `${cwd}/.git` },
+});
+
+/** Head rows as "<depth>:<name>", for reading a tree at a glance. */
+export const shape = (finder) =>
+  finder.rows().filter((r) => r.kind === "head" || r.kind === "ctx").map((r) => (r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.ctx.name}`));
