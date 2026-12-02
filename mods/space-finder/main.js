@@ -48,6 +48,15 @@ function spaceAvatar(name) {
 /** @typedef {"all"|"blocked"|"done"|"working"|"idle"} Filter */
 /** @typedef {{ repo: string, linked: boolean } | null} GitAnswer  repo: JSON [machine, commonDir] */
 /** @typedef {Record<Filter, number>} Counts */
+/** @typedef {import("gpui-kit").Context} Context */
+/** @typedef {import("gpui-kit").KeyEvent} KeyEvent */
+/** @typedef {import("herdr").SpaceInfo} SpaceInfo */
+/** @typedef {import("herdr").TabInfo} TabInfo */
+/** @typedef {import("herdr").AgentInfo} AgentInfo */
+/** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
+ *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number }
+ *   | { kind: "earlier", count: number } | { kind: "none", filter: Filter, query: string }
+ *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
 
 const FILTERS = [
   ["b", "blocked"],
@@ -109,7 +118,8 @@ export function pickable(rows) {
 
 export default class SpaceFinder extends View {
   /** Mode filter; filter blocked when any tab is blocked, else all; query ""; this.git from the shared cache.
-   *  Spawns `hc machine ls` and refresh(cx). */
+   *  Spawns `hc machine ls` and refresh(cx).
+   *  @param {unknown} _props @param {Context} cx @returns {void} */
   init(_props, cx) {
     this.mode = "filter";
     this.filter = spaces().some((w) => w.tabs.some((c) => c.status === "blocked")) ? "blocked" : "all";
@@ -146,7 +156,7 @@ export default class SpaceFinder extends View {
     closeOverlay(props().overlay);
   }
 
-  /** The cursor's first place: the first tab row. */
+  /** The cursor's first place: the first tab row. @returns {number} index into pickable(rows()) */
   home() {
     return Math.max(0, pickable(this.rows()).findIndex((r) => r.kind === "ctx"));
   }
@@ -232,7 +242,8 @@ export default class SpaceFinder extends View {
 
   /** All key handling. ctrl-d first (closes the selected tab), so `d` never closes. Filter mode: Esc leaves;
    *  b d w i a set the filter; "/" enters search; Enter goes. Search mode: Esc returns to filter mode keeping the query;
-   *  other characters stay unhandled so the Input gets them. Up/Down in both modes. */
+   *  other characters stay unhandled so the Input gets them. Up/Down in both modes.
+   *  @param {KeyEvent} e @param {Context} cx @returns {void} */
   onKey(e, cx) {
     const rows = pickable(this.rows());
     const sel = rows[this.at];
@@ -265,7 +276,7 @@ export default class SpaceFinder extends View {
     cx.notify();
   }
 
-  /** As picker; the earlier row calls refocus(). */
+  /** As picker; the earlier row calls refocus(). @param {Row|undefined} r @param {Context} cx @returns {void} */
   go(r, cx) {
     if (!r) return;
     if (r.kind === "earlier") {
@@ -283,7 +294,8 @@ export default class SpaceFinder extends View {
 
   /** Asks git about each distinct place in the background: one queue per machine, one exec at a time, timeout 5000 ms.
    *  Writes each answer to shared "space-finder.git", pruned to current places. Copies an answer into this.git only
-   *  when this.git has no entry for its place. A rejected or timed-out exec writes nothing (the cached answer stays). */
+   *  when this.git has no entry for its place. A rejected or timed-out exec writes nothing (the cached answer stays).
+   *  @param {Context} cx @returns {Promise<void>} */
   async refresh(cx) {
     const ps = panes();
     const places = new Map();
@@ -298,7 +310,8 @@ export default class SpaceFinder extends View {
     }));
   }
 
-  /** One place's git answer: ask, then cache. */
+  /** One place's git answer: ask, then cache.
+   *  @param {string} key JSON [machine, cwd] @param {Map<string, SpaceInfo>} places @param {Context} cx @returns {Promise<void>} */
   async learn(key, places, cx) {
     const [machine, cwd] = JSON.parse(key);
     let r;
