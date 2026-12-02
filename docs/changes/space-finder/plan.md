@@ -34,6 +34,7 @@ Repository setup:
 
 - `AGENTS.md` (what the mod is, domain, commands, gotchas) and `CLAUDE.md` as a symlink to it.
 - `README.md` (what it does, keys, install by clone + symlink, `keys.json` binding example), `CHANGELOG.md`, `LICENSE` (MIT) and `LICENSE-APACHE`.
+- README ready to share: short and concise, led by a GIF of the finder in use (`images/space-finder.gif`) and two stills (`images/filter.png`: blocked filter with chips; `images/search.png`: a query with a nested worktree). All images show demo spaces only.
 - `package.json` (`"type": "module"`, scripts `test` and `lint`, devDependencies `eslint` and `@eslint/js`), `package-lock.json`, `eslint.config.js`.
 - `test/` with the node test runner and a module-resolve hook that maps `herdr`, `gpui-kit` and `gpui-base` to stubs.
 - `.github/workflows/ci.yml` (ESLint and `node --test` on push and pull request), `.github/workflows/dependabot-automerge.yml` (copied from journal_administration), `.github/dependabot.yml` (npm and github-actions, weekly, 7-day cooldown).
@@ -120,6 +121,9 @@ The mod, `mods/space-finder/`:
 (Amendment, 2026-12-02.)
 
 - Lefthook: the dotfiles remote config, like journal_administration, plus repository jobs only: pre-push `npm test` and a `herdr-app check` whose failure blocks the push; no tracked `lefthook-local.yml` — Etienne chose repo jobs only, as the new-repo-setup skill keeps `lefthook-local.yml` untracked. The first `herdr-app check` job ran `check || echo skipped`, so a failing check passed the push.
+- README for sharing: short and concise, with a GIF of the finder and stills — Etienne wants the repository ready to share.
+- Images show a demo set of spaces, opened for the capture and closed afterwards — the repository is public and Etienne's real spaces hold work names.
+- Claude records with `screencapture -v` (Etienne granted Screen Recording) and types the key script with `osascript` System Events keystrokes, overriding the herdr-app guide's rule against key automation on the real display for this take — a scripted take can be redone identically after a UI change.
 
 ## Flagged concerns
 
@@ -383,6 +387,15 @@ All new.
 8. `single_file` test; ESLint config and `npm run lint` clean.
 9. Repository files: AGENTS.md, CLAUDE.md, README, CHANGELOG (Unreleased: 0.1.0 contents), GLOSSARY, REVIEW.md, licenses, .gitignore, lefthook.yml (`herdr-app check mods/space-finder` pre-push, skipped without herdr-app), .claude/settings.json, CI, Dependabot files.
 10. Manual checks in herdr-app (Claude asks Etienne before linking `~/.config/herdr-app/mods/space-finder` to the worktree's mod folder, and removes the link afterwards): Esc in search does not close the popup; `/` enters search on Dvorak; nesting shows; a remote machine asleep does not stall the popup.
+11. README images (Etienne grants Accessibility to Herdr first):
+    1. Demo set in the scratchpad: git repo `demo-shop` with a linked worktree `demo-shop-checkout-fix`, and a folder `notes`. Open one space per folder with `herdr-app do space.new`, tabs named `api`, `checkout`, `review`, `todo`. In each tab a shell reports a status with an OSC 7501 record (blocked, done, working, idle). First verify the record format on one terminal with `herdr-app ls`; if no format works, stop and ask Etienne.
+    2. Link `~/.config/herdr-app/mods/space-finder` to the worktree's mod folder (removed in step 7).
+    3. Select a demo space, so a stray key lands in a demo shell. Open the finder with `herdr-app do mod.open --name space-finder` and confirm it with `herdr-app status` before any keystroke.
+    4. Record the Herdr window with `screencapture -v -l<window id>`. Type the script with `osascript`: `a`, `b`, `/`, `s` `f` `m`, Esc, Down, Enter, with a pause between keys.
+    5. ffmpeg: trim, scale to 800 px wide, 12 fps, palette, GIF under 2 MB at `images/space-finder.gif`. Take the stills with `herdr-app shot` in the two states.
+    6. Look at every image. No name outside the demo set may show.
+    7. Close the demo spaces, remove the link and the scratch repos.
+12. README rewrite: one-line pitch, GIF, a few short feature bullets, keys table, install, license; development commands stay brief and point to AGENTS.md.
 
 ## Risks
 
@@ -393,6 +406,8 @@ All new.
 - Class size over the playbook target (flagged concern).
 - Auto-merge needs "Allow auto-merge" enabled in the GitHub settings; without it the workflow fails on Dependabot PRs.
 - `herdr-app check` cannot run in CI; a load break only shows locally (lefthook pre-push).
+- Key automation types into whatever has focus. If the finder is not open, keys land in a terminal, possibly Claude's own pane. Mitigation: select a demo space first and confirm the overlay with `herdr-app status` before each keystroke batch.
+- A real space or tab name leaks into a public image. Mitigation: demo set only, and every image is inspected before commit.
 - Rejected: the pure-core design (see Alternatives); Biome (Etienne chose ESLint); Apache-2.0 only (chose MIT plus Apache).
 
 ## Proof
@@ -413,6 +428,7 @@ All new.
 - Earlier fold → `test/space_finder.test.js` `quiet spaces fold under earlier and show while searching`
 - Lint, tests, load → check: `npm run lint && npm test` locally and green CI; `herdr-app check mods/space-finder` exits 0.
 - Lefthook guards the push → check: `lefthook install`, then `lefthook run pre-push` passes; with `mods/space-finder/main.js` broken on purpose (not committed), `lefthook run pre-push` fails on `herdr-app check`; the file is restored afterwards.
+- README is ready to share → check: README renders on GitHub with the GIF and both stills; each image shows only demo names; the GIF is under 2 MB.
 - Esc, `/` on Dvorak, nesting, asleep machine in the real app → check: step 10 by hand, results in the PR body.
 - Query count: not affected — no database.
 - Invariant: a shown git answer never changes while open, enforced by `refresh()` → `test/space_finder.test.js` `a changed git answer does not move rows while open`
