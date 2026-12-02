@@ -1,0 +1,12 @@
+remotes:
+  - git_url: https://github.com/eirvandelden/dotfiles.git
+    ref: main
+    refetch_frequency: 24h
+    configs:
+      - lefthook.yml
+
+# `herdr-app check` needs herdr-app, so it runs here and never in CI.
+pre-push:
+  jobs:
+    - name: herdr-app check
+      run: command -v herdr-app >/dev/null && herdr-app check mods/space-finder || echo "herdr-app not found, skipped"

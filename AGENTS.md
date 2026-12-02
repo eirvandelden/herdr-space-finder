@@ -1,0 +1,32 @@
+# herdr-space-finder
+
+## What this is
+
+A herdr-app mod that finds a tab fast from the keyboard. It opens as a popup in filter mode: `b` blocked, `d` done, `w` working, `i` idle, `a` all. `/` starts a fuzzy search. Tabs show under their space; a worktree space nests under its main checkout. Etienne and anyone who installs the mod by clone and symlink use it. It is cloned from Herdr's shipped picker and stays diff-able against it.
+
+## Domain
+
+Terms are in `GLOSSARY.md`: filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold. Use them in code, tests and docs.
+
+- The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
+- A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
+- A worktree space nests only when it and a main checkout of the same `[machine, repo]` both have answers. Otherwise it shows flat.
+- A failed or timed-out git call changes nothing. Every git call has a 5-second timeout, so a sleeping machine never stalls the popup.
+- `rows()` is the only row-building function. Key handling lives in `onKey()`.
+
+## Commands
+
+- `npm ci` — install ESLint.
+- `npm test` — `node --test` with a resolve hook that maps `herdr`, `gpui-kit` and `gpui-base` to `test/stubs/`.
+- `npm run lint` — ESLint.
+- `herdr-app check mods/space-finder` — proves the mod loads. Needs herdr-app, so it runs locally (lefthook pre-push), never in CI.
+
+## Gotchas
+
+- `main.js` is one file and imports only `herdr`, `gpui-kit`, `gpui-base`. herdr-app refuses a path import (`./`, `../`, `/`) from a linked mod folder. `test/single_file.test.js` enforces this. Export testable logic from `main.js`.
+- herdr-app mods have no DOM. `~/.config/herdr-app/herdr.d.ts` and `gpui-kit.d.ts` are the truth for the API. The `*.d.ts` files are generated and git-ignored.
+- The runtime is QuickJS: no Node APIs, no `setTimeout`. Avoid newer built-ins such as `Object.groupBy`.
+- Never edit the shipped picker (`~/.config/herdr-app/mods/picker`). herdr-app overwrites shipped mods on update.
+- Picker-derived code keeps Herdr's Apache-2.0 license (`LICENSE-APACHE`). `main.js` carries a header line that marks it as a changed copy.
+- A symlinked mod folder is not watched. After a change, restart herdr-app or relink.
+- The stub tests cannot prove host key routing. Check by hand in herdr-app: Esc in search does not close the popup, `/` works on Dvorak.
