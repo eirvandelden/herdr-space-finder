@@ -354,9 +354,10 @@ All new.
 - `mods/space-finder/main.js` — the finder (picker copy plus the design above), Apache header line marking it as a changed copy.
 - `mods/space-finder/mod.json` — popup spec, title, `cloned_from`.
 - `mods/space-finder/jsconfig.json` — copied from the picker, for the editor.
-- `package.json`, `package-lock.json` — `"type": "module"`; scripts `test` (`node --import ./test/register.js --test`) and `lint` (`eslint .`); devDependencies `eslint`, `@eslint/js`.
+- `package.json`, `package-lock.json` — `"type": "module"`; scripts `test` (`node --import ./test/register.js --test test/*.test.js`, so stubs and helpers do not run as tests) and `lint` (`eslint .`); devDependencies `eslint`, `@eslint/js`.
 - `eslint.config.js` — `@eslint/js` recommended, ES2022 modules.
-- `test/register.js` — `module.register` resolve hook mapping `herdr`, `gpui-kit`, `gpui-base` to `test/stubs/`.
+- `test/register.js`, `test/hooks.js` — `register.js` calls `module.register`; `hooks.js` is the resolve hook mapping `herdr`, `gpui-kit`, `gpui-base` to `test/stubs/`.
+- `test/helpers.js` — fixture builders, a fake `cx`, `open()` and `press()` for the acceptance tests.
 - `test/stubs/herdr.js` — settable fixtures (spaces, agents, terminals, panes, shared, exec answers) and recorders for `run`, `exec`, `setShared`, `closeOverlay`.
 - `test/stubs/gpui-kit.js`, `test/stubs/gpui-base.js` — `View`, chainable element proxy, `InputState`, `Input`.
 - `test/space_finder.test.js` — acceptance tests (View instance on fixtures).

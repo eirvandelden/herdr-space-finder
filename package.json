@@ -1,0 +1,16 @@
+{
+  "name": "herdr-space-finder",
+  "version": "0.1.0",
+  "description": "A herdr-app mod: find a tab by status filter or fuzzy search, with worktree spaces nested under their main checkout.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --import ./test/register.js --test test/*.test.js",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0"
+  }
+}
