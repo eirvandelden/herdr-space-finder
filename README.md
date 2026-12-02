@@ -1,27 +1,31 @@
 # Herdr Space Finder
 
-A mod for the [Herdr](https://herdr.dev) desktop app that finds a tab fast, from the keyboard.
+Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://herdr.dev) desktop app.
 
-- **Opens in filter mode.** With a blocked tab it opens on the blocked filter, so the tabs that need you come first. Otherwise it opens on all tabs, with the cursor on the tab you are in.
-- **Filter chips with counts.** `b blocked 2`, `d done`, `w working`, `i idle`, `a all`. A chip shows how many tabs its key would show.
-- **Fuzzy search.** `/` starts a search. `sfm` finds the tab `main` in the space `space-finder`; a tab named `sfm` ranks above it. Esc leaves the search and keeps the query, so a status filter narrows it further.
-- **Tabs under their space.** A worktree space nests under its main checkout's space, also on a connected machine. A main checkout without matching tabs shows dimmed above a matching worktree.
-- **Quiet spaces fold** under "earlier". Rows for a new tab and a new space come last.
+![The space finder: filter by status, search, go](images/space-finder.gif)
+
+- **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you.
+- **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Esc keeps the query, so a filter narrows it further.
+- **Worktrees under their repo.** A worktree space sits under its main checkout's space, also on a connected machine.
+
+| Blocked first | Search, with a worktree nested |
+| --- | --- |
+| ![The finder on the blocked filter](images/filter.png) | ![The finder searching for chk](images/search.png) |
 
 ## Keys
 
 | Key | Filter mode | Search mode |
 | --- | --- | --- |
-| `b` `d` `w` `i` `a` | set the filter | type into the query |
-| `/` | start a search | type `/` |
-| Up / Down | move the cursor | move the cursor |
+| `b` `d` `w` `i` `a` | set the filter | type |
+| `/` | search | type `/` |
+| Up / Down | move | move |
 | Enter | go to the tab | go to the tab |
-| ctrl-d | close the selected tab | close the selected tab |
+| ctrl-d | close the tab | close the tab |
 | Esc | close the finder | back to filter mode, query kept |
 
 ## Install
 
-Clone this repository and link the mod into Herdr's home:
+Clone the repository and link the mod into Herdr's home:
 
 ```sh
 git clone https://github.com/eirvandelden/herdr-space-finder.git ~/Developer/herdr-space-finder
@@ -38,19 +42,12 @@ Bind a key in `~/.config/herdr-app/keys.json`:
 }
 ```
 
-Herdr does not notice changes inside a symlinked mod folder, so after a `git pull` restart Herdr or make the link again.
+Herdr does not watch a symlinked mod folder. After a `git pull`, restart Herdr.
 
 ## Development
 
-```sh
-npm ci
-npm test
-npm run lint
-herdr-app check mods/space-finder
-```
-
-The tests run on node's built-in runner. A resolve hook maps the host modules `herdr`, `gpui-kit` and `gpui-base` to stubs in `test/stubs/`. See `AGENTS.md` for the domain and gotchas.
+`npm ci`, `npm test`, `npm run lint` and `herdr-app check mods/space-finder`. See `AGENTS.md` for the domain and the gotchas.
 
 ## License
 
-MIT for this mod, see `LICENSE`. The code cloned from Herdr's picker keeps Herdr's Apache-2.0 license, see `LICENSE-APACHE`.
+MIT, see `LICENSE`. The code cloned from Herdr's picker keeps Herdr's Apache-2.0 license, see `LICENSE-APACHE`.
