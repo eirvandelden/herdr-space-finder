@@ -124,6 +124,9 @@ The mod, `mods/space-finder/`:
 - README for sharing: short and concise, with a GIF of the finder and stills — Etienne wants the repository ready to share.
 - Images show a demo set of spaces, opened for the capture and closed afterwards — the repository is public and Etienne's real spaces hold work names.
 - Claude records with `screencapture -v` (Etienne granted Screen Recording) and types the key script with `osascript` System Events keystrokes, overriding the herdr-app guide's rule against key automation on the real display for this take — a scripted take can be redone identically after a UI change.
+- The capture runs in an isolated Herdr instance: its own core (`HC_SESSION`, XDG state and config in the scratchpad) and its own window (`HERDR_APP_HOME`, `HERDR_APP_ID`), holding only the demo spaces — the finder and the sidebar list every space of a window, so demo spaces in the real window would still show real names. If the second instance does not start cleanly, Claude stops and asks.
+- OSC 7501 record format, verified: `ESC ]7501;app=<name>:state=<status> BEL`.
+- Capture as run: the isolated window's home and the core socket sit in `$TMPDIR/sfdemo`, because the scratchpad path is too long for a Unix socket. The demo terminals run under a neutral `HOME` and `ZDOTDIR` with an empty zsh config and the prompt `%1~ %#`, after a first take showed Etienne's zsh path and user@host. The key script is `a`, `b`, `/`, `chk`, Esc, `a`, Down, Enter: `chk` matches the demo tabs, and Down on the all filter reaches the `tests` tab instead of the new-tab row.
 
 ## Flagged concerns
 
@@ -389,12 +392,12 @@ All new.
 10. Manual checks in herdr-app (Claude asks Etienne before linking `~/.config/herdr-app/mods/space-finder` to the worktree's mod folder, and removes the link afterwards): Esc in search does not close the popup; `/` enters search on Dvorak; nesting shows; a remote machine asleep does not stall the popup.
 11. README images (Etienne grants Accessibility to Herdr first):
     1. Demo set in the scratchpad: git repo `demo-shop` with a linked worktree `demo-shop-checkout-fix`, and a folder `notes`. Open one space per folder with `herdr-app do space.new`, tabs named `api`, `checkout`, `review`, `todo`. In each tab a shell reports a status with an OSC 7501 record (blocked, done, working, idle). First verify the record format on one terminal with `herdr-app ls`; if no format works, stop and ask Etienne.
-    2. Link `~/.config/herdr-app/mods/space-finder` to the worktree's mod folder (removed in step 7).
+    2. Start the isolated core and window. Link `<isolated home>/mods/space-finder` to the worktree's mod folder. The real `~/.config/herdr-app` stays untouched.
     3. Select a demo space, so a stray key lands in a demo shell. Open the finder with `herdr-app do mod.open --name space-finder` and confirm it with `herdr-app status` before any keystroke.
     4. Record the Herdr window with `screencapture -v -l<window id>`. Type the script with `osascript`: `a`, `b`, `/`, `s` `f` `m`, Esc, Down, Enter, with a pause between keys.
     5. ffmpeg: trim, scale to 800 px wide, 12 fps, palette, GIF under 2 MB at `images/space-finder.gif`. Take the stills with `herdr-app shot` in the two states.
     6. Look at every image. No name outside the demo set may show.
-    7. Close the demo spaces, remove the link and the scratch repos.
+    7. Quit the isolated window and stop the isolated core (only the ones Claude started); remove the scratch home, state and repos.
 12. README rewrite: one-line pitch, GIF, a few short feature bullets, keys table, install, license; development commands stay brief and point to AGENTS.md.
 
 ## Risks
