@@ -1,0 +1,53 @@
+# Herdr Space Finder
+
+Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://herdr.dev) desktop app.
+
+![The space finder: filter by status, search, go](images/space-finder.gif)
+
+- **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you.
+- **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Esc keeps the query, so a filter narrows it further.
+- **Worktrees under their repo.** A worktree space sits under its main checkout's space, also on a connected machine.
+
+| Blocked first | Search, with a worktree nested |
+| --- | --- |
+| ![The finder on the blocked filter](images/filter.png) | ![The finder searching for chk](images/search.png) |
+
+## Keys
+
+| Key | Filter mode | Search mode |
+| --- | --- | --- |
+| `b` `d` `w` `i` `a` | set the filter | type |
+| `/` | search | type `/` |
+| Up / Down | move | move |
+| Enter | go to the tab | go to the tab |
+| ctrl-d | close the tab | close the tab |
+| Esc | close the finder | back to filter mode, query kept |
+
+## Install
+
+Clone the repository and link the mod into Herdr's home:
+
+```sh
+git clone https://github.com/eirvandelden/herdr-space-finder.git ~/Developer/herdr-space-finder
+ln -s ~/Developer/herdr-space-finder/mods/space-finder ~/.config/herdr-app/mods/space-finder
+```
+
+Bind a key in `~/.config/herdr-app/keys.json`:
+
+```json
+{
+  "global": {
+    "ctrl-shift-f": "mod.open:space-finder"
+  }
+}
+```
+
+Herdr does not watch a symlinked mod folder. After a `git pull`, restart Herdr.
+
+## Development
+
+`npm ci`, `npm test`, `npm run lint` and `herdr-app check mods/space-finder`. See `AGENTS.md` for the domain and the gotchas.
+
+## License
+
+MIT, see `LICENSE`. The code cloned from Herdr's picker keeps Herdr's Apache-2.0 license, see `LICENSE-APACHE`.

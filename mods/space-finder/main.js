@@ -1,0 +1,518 @@
+// Space finder: go to a tab by status filter or fuzzy search. Cloned from Herdr's picker mod
+// (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
+// search, worktree spaces nested under their main checkout.
+//
+// Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search,
+// Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
+// a tab. Last rows: new work (a tab here, a space on this computer or on each machine).
+
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { agents, spaces, terminals, panes, exec, run, hc, theme, settings, props, closeOverlay, shared, setShared } from "herdr";
+
+const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
+
+// Space colors, kept by space id in shared "space.colors": a theme
+// color name ("ansi6") or a picked #rrggbb. A space seen without one gets
+// the theme color fewest spaces use, once; every mod does the same in the
+// same order, so they agree, and adding or renaming spaces moves nothing.
+const PROJECT_COLORS = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
+function spaceColors() {
+  const ids = new Set(spaces().map((p) => p.id));
+  const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
+  let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
+  for (const p of spaces()) {
+    if (kept[p.id] || p.name === "~") continue;
+    const uses = (c) => Object.values(kept).filter((v) => v === c).length;
+    kept[p.id] = PROJECT_COLORS.reduce((best, c) => (uses(c) < uses(best) ? c : best));
+    changed = true;
+  }
+  if (changed) setShared("space.colors", kept);
+  return kept;
+}
+function spaceColor(t, p) {
+  if (p.name === "~") return t.dim;
+  const c = spaceColors()[p.id] ?? PROJECT_COLORS[0];
+  return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
+}
+
+// Keep the whole leading emoji in the avatar (same rule in spaces and picker).
+// Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
+// selector, modifier or joiner can signal that we matched only part of a glyph.
+const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
+function spaceAvatar(name) {
+  return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
+}
+
+
+/** @typedef {"all"|"blocked"|"done"|"working"|"idle"} Filter */
+/** @typedef {{ repo: string, linked: boolean } | null} GitAnswer  repo: JSON [machine, commonDir] */
+/** @typedef {Record<Filter, number>} Counts */
+/** @typedef {import("gpui-kit").Context} Context */
+/** @typedef {import("gpui-kit").KeyEvent} KeyEvent */
+/** @typedef {import("herdr").SpaceInfo} SpaceInfo */
+/** @typedef {import("herdr").TabInfo} TabInfo */
+/** @typedef {import("herdr").AgentInfo} AgentInfo */
+/** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
+ *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number }
+ *   | { kind: "earlier", count: number } | { kind: "none", filter: Filter, query: string }
+ *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
+
+const FILTERS = [
+  ["b", "blocked"],
+  ["d", "done"],
+  ["w", "working"],
+  ["i", "idle"],
+  ["a", "all"],
+];
+const FILTER_KEYS = Object.fromEntries(FILTERS);
+const CACHE = "space-finder.git";
+const GIT_TIMEOUT = 5000;
+const WORD_START = /[\s\-_./:]/;
+
+// Where a space is now: its first terminal's live folder, else where it was made.
+// `ps`: panes(), read once by the caller (each read copies every pane).
+function place(s, ps) {
+  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+}
+const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
+
+/** Case-insensitive subsequence match, best alignment. A consecutive match and a word-start match score more; a gap costs.
+ * @param {string} query @param {string} text  space name + tab name + agent program names
+ * @returns {number|null} null when query is no subsequence of text; 0 for an empty query */
+export function score(query, text) {
+  const q = [...query.toLowerCase()];
+  const t = [...text.toLowerCase()];
+  if (!q.length) return 0;
+  let prev = null;
+  for (const [i, c] of q.entries()) {
+    const row = new Array(t.length).fill(null);
+    let gapped = -Infinity; // best of prev[k] + k over k < j - 1
+    for (let j = 0; j < t.length; j++) {
+      if (i && j >= 2 && prev[j - 2] !== null) gapped = Math.max(gapped, prev[j - 2] + (j - 2));
+      if (t[j] !== c) continue;
+      const start = j === 0 || WORD_START.test(t[j - 1]) ? 8 : 0;
+      const consecutive = i && prev[j - 1] !== null ? prev[j - 1] + 15 : -Infinity;
+      const best = i ? Math.max(consecutive, gapped - j + 1) : 0;
+      if (best > -Infinity) row[j] = 10 + start + best;
+    }
+    prev = row;
+  }
+  const best = Math.max(...prev.map((v) => v ?? -Infinity));
+  return best === -Infinity ? null : Math.max(1, best);
+}
+
+/** @param {string|null} machine @param {string} stdout  line 1 toplevel, line 2 common dir
+ * @returns {GitAnswer}  linked when commonDir !== `${toplevel}/.git` */
+export function worktree(machine, stdout) {
+  const [top, common] = stdout.trim().split("\n");
+  if (!top || !common) return null;
+  return { repo: JSON.stringify([machine, common]), linked: common !== `${top}/.git` };
+}
+
+/** @param {Row[]} rows @returns {Row[]} rows other than "head" and "none" */
+export function pickable(rows) {
+  return rows.filter((r) => r.kind !== "head" && r.kind !== "none");
+}
+
+export default class SpaceFinder extends View {
+  /** Mode filter; filter blocked when any tab is blocked, else all; query ""; this.git from the shared cache.
+   *  Spawns `hc machine ls` and refresh(cx).
+   *  @param {unknown} _props @param {Context} cx @returns {void} */
+  init(_props, cx) {
+    this.mode = "filter";
+    this.filter = spaces().some((w) => w.tabs.some((c) => c.status === "blocked")) ? "blocked" : "all";
+    this.query = "";
+    this.git = { ...(shared(CACHE) ?? {}) };
+    this.input = InputState.new({ placeholder: "/ to search" });
+    this.input.on("change", (_e, cx) => {
+      this.query = this.input.value();
+      this.at = this.home();
+      cx.notify();
+    });
+    this.input.on("submit", (_e, cx) => this.go(pickable(this.rows())[this.at], cx));
+    this.at = null;
+    this.scroll = 0;
+    this.showEarlier = false;
+    this.machines = [];
+    this.handle = cx.focus_handle();
+    this.refocus();
+    cx.timer.after(600, () => this.refocus());
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => m.state === "connected" && !m.temporary).map((m) => m.name);
+      } catch {
+        // No machine list: the finder still offers this computer.
+      }
+      cx.notify();
+    });
+    cx.spawn((cx) => this.refresh(cx));
+  }
+
+  /** Closes this overlay (the picker's close(); renamed because herdr.d.ts reserves async close(cx)). */
+  leave() {
+    closeOverlay(props().overlay);
+  }
+
+  /** The cursor's first place: the first tab row. @returns {number} index into pickable(rows()) */
+  home() {
+    return Math.max(0, pickable(this.rows()).findIndex((r) => r.kind === "ctx"));
+  }
+
+  /** The ONE row-building function. Applies the query (score), then the filter, then nests worktree spaces under the
+   *  first main checkout of their [machine, repo] (from this.git), then orders trees: with a query by best score,
+   *  then blocked first, then space index; without a query busy before quiet, blocked first. Adds the earlier fold
+   *  (none while a query is set), a "none" row when no tab shows, then "new" and "space" rows.
+   *  Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
+   *  @returns {Row[] & { counts: Counts }} */
+  rows() {
+    const q = this.query.trim();
+    const all = agents();
+    const live = terminals().filter((x) => x.state === "live");
+    const teamOf = (addrs) => {
+      let n = 0;
+      const walk = (a) => live.filter((x) => x.parent === a).forEach((k) => (n++, walk(k.address)));
+      addrs.forEach(walk);
+      return n;
+    };
+    const ps = panes();
+    const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
+    const groups = spaces().map((w, index) => {
+      const ctxs = [];
+      for (const ctx of w.tabs) {
+        const mine = all.filter((a) => a.tab === ctx.id);
+        const s = score(q, [w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
+        if (s === null) continue;
+        counts.all++;
+        if (ctx.status) counts[ctx.status]++;
+        if (this.filter === "all" || ctx.status === this.filter) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s });
+      }
+      if (q) ctxs.sort((a, b) => b.s - a.s);
+      return { w, index, g: this.git[where(w, ps)] ?? null, ctxs, best: Math.max(0, ...ctxs.map((c) => c.s)) };
+    });
+    const mains = new Map();
+    for (const p of groups) if (p.g && !p.g.linked && !mains.has(p.g.repo)) mains.set(p.g.repo, p);
+    const kids = new Map();
+    for (const p of groups) {
+      const main = p.g?.linked && mains.get(p.g.repo);
+      if (main) kids.set(main, [...(kids.get(main) ?? []), p]);
+    }
+    const nested = new Set([...kids.values()].flat());
+    const trees = groups
+      .filter((p) => !nested.has(p))
+      .map((p) => ({ main: p, kids: kids.get(p) ?? [] }))
+      .map((t) => ({ ...t, members: [t.main, ...t.kids] }))
+      .filter((t) => t.members.some((m) => m.ctxs.length))
+      .map((t) => ({
+        ...t,
+        best: Math.max(...t.members.map((m) => m.best)),
+        blocked: t.members.some((m) => m.w.status === "blocked"),
+        busy: t.members.some((m) => m.w.status),
+      }));
+    const byIndex = (a, b) => a.main.index - b.main.index;
+    const byBlocked = (a, b) => b.blocked - a.blocked;
+    if (q) trees.sort((a, b) => b.best - a.best || byBlocked(a, b) || byIndex(a, b));
+    else trees.sort((a, b) => byBlocked(a, b) || byIndex(a, b));
+    const out = [];
+    const add = (t) => {
+      out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length });
+      for (const c of t.main.ctxs) out.push({ kind: "ctx", ...c, depth: 0 });
+      const shown = t.kids.filter((k) => k.ctxs.length);
+      shown.forEach((k, n) => {
+        out.push({ kind: "head", w: k.w, depth: 1, tree: n === shown.length - 1 ? "└─" : "├─", dim: false });
+        for (const c of k.ctxs) out.push({ kind: "ctx", ...c, depth: 1 });
+      });
+    };
+    const busy = trees.filter((t) => q || t.busy);
+    const quiet = trees.filter((t) => !q && !t.busy);
+    busy.forEach(add);
+    if (quiet.length) {
+      out.push({ kind: "earlier", count: quiet.reduce((n, t) => n + t.members.filter((m) => m.ctxs.length).length, 0) });
+      if (this.showEarlier) quiet.forEach(add);
+    }
+    if (!trees.length) out.push({ kind: "none", filter: this.filter, query: q });
+    out.push({ kind: "new" });
+    out.push({ kind: "space", machine: null });
+    for (const m of this.machines) out.push({ kind: "space", machine: m });
+    out.counts = counts;
+    return out;
+  }
+
+  /** All key handling. ctrl-d first (closes the selected tab), so `d` never closes. Filter mode: Esc leaves;
+   *  b d w i a set the filter; "/" enters search; Enter goes. Search mode: Esc returns to filter mode keeping the query;
+   *  other characters stay unhandled so the Input gets them. Up/Down in both modes.
+   *  @param {KeyEvent} e @param {Context} cx @returns {void} */
+  onKey(e, cx) {
+    const rows = pickable(this.rows());
+    const sel = rows[this.at];
+    const k = e.key;
+    const m = e.modifiers ?? {};
+    if (m.control) {
+      if (k !== "d") return;
+      if (sel?.kind !== "ctx") return;
+      this.leave();
+      run("tab.close", { id: sel.ctx.id });
+    } else if (k === "escape") {
+      if (this.mode === "search") {
+        this.mode = "filter";
+        this.refocus();
+      } else this.leave();
+    } else if (k === "down") this.at = (this.at + 1) % rows.length;
+    else if (k === "up") this.at = (this.at + rows.length - 1) % rows.length;
+    else if (this.mode === "filter" && !m.alt && !m.platform) {
+      const ch = (e.key_char ?? k).toLowerCase();
+      if (ch === "/") {
+        this.mode = "search";
+        this.refocus();
+      } else if (k === "enter") this.go(sel, cx);
+      else if (ch in FILTER_KEYS) {
+        this.filter = FILTER_KEYS[ch];
+        this.at = this.home();
+      } else return;
+    } else return;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  /** As picker; the earlier row calls refocus(). @param {Row|undefined} r @param {Context} cx @returns {void} */
+  go(r, cx) {
+    if (!r) return;
+    if (r.kind === "earlier") {
+      this.at = pickable(this.rows()).findIndex((x) => x.kind === "earlier");
+      this.showEarlier = !this.showEarlier;
+      this.refocus();
+      cx.notify();
+      return;
+    }
+    this.leave();
+    if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
+    else if (r.kind === "new") run("tab.new");
+    else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
+  }
+
+  /** Asks git about each distinct place in the background: one queue per machine, one exec at a time, timeout 5000 ms.
+   *  Writes each answer to shared "space-finder.git", pruned to current places. Copies an answer into this.git only
+   *  when this.git has no entry for its place. A rejected or timed-out exec writes nothing (the cached answer stays).
+   *  @param {Context} cx @returns {Promise<void>} */
+  async refresh(cx) {
+    const ps = panes();
+    const places = new Map();
+    for (const w of spaces()) places.set(where(w, ps), w);
+    const queues = new Map();
+    for (const key of places.keys()) {
+      const machine = JSON.parse(key)[0];
+      queues.set(machine, [...(queues.get(machine) ?? []), key]);
+    }
+    await Promise.all([...queues.values()].map(async (keys) => {
+      for (const key of keys) await this.learn(key, places, cx);
+    }));
+  }
+
+  /** One place's git answer: ask, then cache.
+   *  @param {string} key JSON [machine, cwd] @param {Map<string, SpaceInfo>} places @param {Context} cx @returns {Promise<void>} */
+  async learn(key, places, cx) {
+    const [machine, cwd] = JSON.parse(key);
+    let r;
+    try {
+      r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on: machine, timeout: GIT_TIMEOUT });
+    } catch {
+      return;
+    }
+    const known = r.code === 0 || /not a git repository/i.test(r.stderr ?? "");
+    if (!known) return;
+    const answer = r.code === 0 ? worktree(machine, r.stdout) : null;
+    const kept = Object.fromEntries(Object.entries(shared(CACHE) ?? {}).filter(([k]) => places.has(k)));
+    setShared(CACHE, { ...kept, [key]: answer });
+    if (!(key in this.git)) {
+      this.git[key] = answer;
+      cx.notify();
+    }
+  }
+
+  /** Focuses the input in search mode and the list handle in filter mode. */
+  refocus() {
+    if (this.mode === "search") this.input.focus();
+    else this.handle.focus();
+  }
+
+  glyph(t, st) {
+    if (st === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
+    return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
+  }
+
+  /** As picker, plus: chip row under the title (active chip highlighted); placeholder "/ to search"; head and ctx rows
+   *  indented by depth with the tree glyph; dim head; "none" row ("No blocked tabs", "No tabs match");
+   *  on_key_down → onKey. First cursor: current tab if shown, else first ctx row. */
+  render() {
+    const t = theme();
+    const rows = this.rows();
+    const choices = pickable(rows);
+    // Opens on where you are.
+    if (this.at === null) {
+      const here = choices.findIndex((r) => r.kind === "ctx" && r.w.active && r.ctx.active);
+      this.at = here >= 0 ? here : this.home();
+    }
+    this.at = Math.min(this.at, choices.length - 1);
+    const sel = choices[this.at];
+    // One continuous strip: each row (and the group title before it) at a fixed
+    // y. Scrolling moves the strip only as far as it takes to keep the selected
+    // row in view, so the arrows can't run the selection off the list.
+    const H = { head: 29, earlier: 35, new: 36, ctx: 32, space: 32, none: 32 };
+    const tops = [];
+    let y = 0;
+    rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
+    const total = y;
+    const height = Math.min(320, this.listHeight ?? 320);
+    const fixed = total > height;
+    const maxScroll = Math.max(0, total - height);
+    this.scroll = Math.max(0, Math.min(this.scroll, maxScroll));
+    const si = rows.indexOf(sel);
+    if (si >= 0) {
+      if (tops[si] < this.scroll) this.scroll = tops[si];
+      if (tops[si] + (H[sel.kind] ?? 32) > this.scroll + height) this.scroll = tops[si] + (H[sel.kind] ?? 32) - height;
+    }
+    const place = (el, i) =>
+      fixed
+        ? el.absolute().left(0).right(0).top(tops[i] - this.scroll).bottom(height - (tops[i] + (H[rows[i].kind] ?? 32) - this.scroll))
+        : el;
+    const visible = (i) => !fixed || (tops[i] + (H[rows[i].kind] ?? 32) > this.scroll && tops[i] < this.scroll + height);
+
+    const row = (r) => {
+      if (r.kind === "head") {
+        return h_flex()
+          .px(10)
+          .pl(10 + r.depth * 18)
+          .pt(10)
+          .pb(3)
+          .gap(8)
+          .items_center()
+          .text_size(11)
+          .font_semibold()
+          .text_color(t.dim)
+          .when(r.dim, (el) => el.opacity(0.5))
+          .when(Boolean(r.tree), (el) => el.child(div().text_color(t.dim).child(r.tree)))
+          .child(h_flex().size(18).rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(r.w.name)))
+          .child(r.w.name);
+      }
+      if (r.kind === "none") {
+        const text = r.query ? "No tabs match" : r.filter === "all" ? "No tabs" : `No ${r.filter} tabs`;
+        return h_flex().id("sf-none").px(14).h(32).items_center().text_color(t.dim).child(text);
+      }
+      if (r.kind === "earlier") {
+        return h_flex()
+          .id("sf-earlier")
+          .mt(6)
+          .px(10)
+          .py(6)
+          .border_t(1)
+          .border_color(t.border)
+          .text_size(12)
+          .text_color(t.dim)
+          .cursor_pointer()
+          .when(r === sel, (el) => el.bg(t.hover).text_color(t.foreground))
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => this.go(r, cx))
+          .child(`earlier: ${r.count} quiet space${r.count > 1 ? "s" : ""} ${this.showEarlier ? "▴" : "▾"}`);
+      }
+      const on = r === sel;
+      if (r.kind === "new" || r.kind === "space") {
+        const label = r.kind === "new" ? "new tab" : r.machine ? `new space on ${r.machine}` : "new space";
+        return h_flex()
+          .id(r.kind === "new" ? "sf-new" : `sf-space-${r.machine ?? "here"}`)
+          .mx(4)
+          .when(r.kind === "new", (el) => el.mt(4))
+          .px(10)
+          .h(32)
+          .items_center()
+          .rounded(7)
+          .gap(8)
+          .text_color(t.muted)
+          .cursor_pointer()
+          .when(on, (el) => el.bg(t.hover))
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => this.go(r, cx))
+          .child(div().w(12).child("+"))
+          .child(label);
+      }
+      const who = r.mine.map((a) => a.program?.name ?? "agent").join(" · ");
+      const here = r.w.active && r.ctx.active;
+      return h_flex()
+        .id(`sf-${r.ctx.id}`)
+        .mx(4)
+        .px(10)
+        .pl(10 + r.depth * 18)
+        .h(32)
+        .rounded(7)
+        .gap(10)
+        .items_center()
+        .cursor_pointer()
+        .when(on, (el) => el.bg(t.hover))
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => this.go(r, cx))
+        .child(this.glyph(t, r.ctx.status))
+        .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
+        .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
+        .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
+        .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")));
+    };
+
+    const chip = ([letter, name]) =>
+      h_flex()
+        .id(`sf-chip-${name}`)
+        .px(8)
+        .py(2)
+        .gap(4)
+        .rounded(5)
+        .text_size(11)
+        .text_color(name === this.filter ? t.foreground : t.dim)
+        .when(name === this.filter, (el) => el.bg(t.hover).font_semibold())
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => {
+          this.filter = name;
+          this.at = this.home();
+          cx.notify();
+        })
+        .child(`${letter} ${name} ${rows.counts[name]}`);
+
+    return v_flex()
+      .id("space-finder")
+      .track_focus(this.handle)
+      .w_full()
+      .min_h(0)
+      .p(18)
+      .gap(10)
+      .bg(t.popover)
+      .text_size(13)
+      .on_key_down((e, cx) => this.onKey(e, cx))
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().text_color(t.foreground).child("Space finder")).child(div().id("sf-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.leave()).child("Esc")))
+      .child(h_flex().gap(4).flex_wrap().children(FILTERS.map(chip)))
+      .child(
+        h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(9).border_1().border_color(this.mode === "search" ? t.accent : t.border).bg(t.background)
+          .child(svg("mods/workspace-chrome/search.svg").size(15).text_color(t.dim))
+          .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)),
+      )
+      .child(
+        v_flex()
+          .id("sf-list")
+          .on_size_change((size, cx) => {
+            this.listHeight = size.height / settings().zoom;
+            cx.notify();
+          })
+          .h(Math.min(320, total))
+          .min_h(0)
+          .mb(6)
+          .when(fixed, (el) =>
+            el.overflow_hidden().on_scroll_wheel((e, cx) => {
+              this.scroll = Math.max(0, Math.min(this.scroll - e.delta.y, maxScroll));
+              // The selection follows the wheel, so the next frame doesn't scroll back to it.
+              while (this.at < choices.length - 1 && tops[rows.indexOf(choices[this.at])] < this.scroll) this.at++;
+              while (this.at > 0 && tops[rows.indexOf(choices[this.at])] + (H[choices[this.at].kind] ?? 32) > this.scroll + height) this.at--;
+              cx.notify();
+            }))
+          .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
+      );
+  }
+}

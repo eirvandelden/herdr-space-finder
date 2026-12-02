@@ -1,0 +1,6 @@
+node_modules/
+*.d.ts
+.claude/settings.local.json
+.claude/.cc-writes
+.claude/worktrees/
+.claude/scheduled_tasks.lock
