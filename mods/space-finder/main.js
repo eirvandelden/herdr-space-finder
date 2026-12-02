@@ -138,7 +138,7 @@ export default class SpaceFinder extends View {
       }
       cx.notify();
     });
-    this.refresh(cx);
+    cx.spawn((cx) => this.refresh(cx));
   }
 
   /** Closes this overlay (the picker's close(); renamed because herdr.d.ts reserves async close(cx)). */
