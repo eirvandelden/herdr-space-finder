@@ -2,5 +2,5 @@
   "place": "none",
   "title": "Space finder",
   "cloned_from": { "name": "picker", "version": "0.1.15" },
-  "overlay": { "kind": "window", "width": 640, "height": 0.8 }
+  "overlay": { "kind": "window", "width": 640 }
 }
