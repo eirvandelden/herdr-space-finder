@@ -2,9 +2,20 @@
 
 All notable changes to this project are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
-First release, 0.1.0, after the first merge:
+## 0.2.0 - 2026-12-03
+
+### Added
+
+- `RECIPE.md` and `preview.png`, so herdr.dev/mods can list the mod.
+- `keys.json`, which binds `ctrl-shift-s` to the finder.
+
+### Changed
+
+- The README suggests `ctrl-shift-s`. `ctrl-shift-f` is the terminal find bar on Linux and Windows.
+
+## 0.1.0 - 2026-12-02
 
 ### Added
 

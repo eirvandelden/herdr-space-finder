@@ -25,6 +25,8 @@ Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://he
 
 ## Install
 
+The mod is on [herdr.dev/mods](https://herdr.dev/mods), and an agent can build it from `RECIPE.md`. To install it by hand:
+
 Clone the repository and link the mod into Herdr's home:
 
 ```sh
@@ -37,7 +39,7 @@ Bind a key in `~/.config/herdr-app/keys.json`:
 ```json
 {
   "global": {
-    "ctrl-shift-f": "mod.open:space-finder"
+    "ctrl-shift-s": "mod.open:space-finder"
   }
 }
 ```
