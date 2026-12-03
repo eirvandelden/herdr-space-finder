@@ -101,7 +101,7 @@ What a fresh build gets wrong:
 - `herdr.d.ts` reserves `close(cx)` on a view, so the method that closes the overlay is named `leave()` and calls `closeOverlay(props().overlay)`.
 - Esc in search mode must not close the window. The finder handles it and calls `stop_propagation()`. Test this by hand in Herdr.
 - A plain letter changes the filter only in filter mode. In search mode every character goes to the query.
-- The filter letters and `/` match the typed character in lower case (`e.key_char ?? e.key`), not the printed key. So `B` sets the filter too, and `/` works on a layout where it takes shift, such as Dvorak.
+- The filter letters and `/` match the typed character in lower case (`e.key_char ?? e.key`), not the printed key. So `B` sets the filter too, and `/` works on a layout where the printed key is not `/`, such as Dvorak, and on one where `/` takes shift, such as German QWERTZ.
 - `rows()` is the one function that builds rows, and `onKey()` is the one that handles keys.
 - Herdr does not watch a symlinked mod folder. After a change, restart Herdr or relink the folder.
 - `ctrl-shift-f` is a poor key here: on Linux and Windows Herdr binds it to `terminal.search`, and a `terminal` binding wins over `global`. `ctrl-shift-s` is free in Herdr's guide and in the macOS app's default keys. The Linux and Windows default keymaps were not checked.
