@@ -47,7 +47,7 @@ Keys in filter mode:
 - Up and Down move the cursor and wrap around at both ends. They work in both modes.
 - Enter goes to the cursor row.
 - Esc closes the finder.
-- ctrl-d closes the tab under the cursor and the finder. It works only on a tab row; on any other row it passes through unhandled. Every other ctrl key passes through unhandled, to Herdr's own bindings. Keys with the alt or platform modifier pass through unhandled.
+- ctrl-d closes the tab under the cursor and the finder. It works only on a tab row; on any other row it passes through unhandled. Every other ctrl key passes through unhandled, to Herdr's own bindings. With the alt or platform modifier, the filter letters, `/` and Enter pass through unhandled; Esc, Up and Down still work.
 
 Keys in search mode:
 
@@ -58,11 +58,11 @@ Keys in search mode:
 - Esc returns to filter mode and keeps the query. A second Esc closes the finder.
 - Each change to the query puts the cursor on the first tab row.
 
-Clicks: a tab row goes to its tab. A chip sets the filter. The earlier row opens or closes the fold and keeps the cursor on it. "new tab" opens a tab. "new space" opens a space, "new space on <machine>" one on that machine. The Esc button closes the finder. Going to a row closes the finder first.
+Clicks: a tab row goes to its tab. A chip sets the filter and puts the cursor on the first tab row. The earlier row opens or closes the fold and keeps the cursor on it. "new tab" opens a tab. "new space" opens a space, "new space on <machine>" one on that machine. The Esc button closes the finder. Going to a row closes the finder first.
 
 Search and order:
 
-- The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (after a space, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
+- The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
 - A chip count counts the tabs that match the query, before the filter. A tab without a status counts only under `all`.
 - Without a query, trees with an agent status (busy) come first, blocked trees before the others, then in the order of the spaces. Trees without any agent status fold under the earlier row, and open when you pick that row.
 - With a query, there is no fold. Trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score.
@@ -77,7 +77,7 @@ Search and order:
 - Commands it runs with `run`: `tab.select` with `{ id }`, `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
 - Programs it runs, with `exec`: `git rev-parse --path-format=absolute --show-toplevel --git-common-dir`, once for each distinct place (the machine plus the working folder of the first pane in the space that has one, else the space's folder), in that folder, on that machine, with a 5000 ms timeout. There is one queue for each machine and one call at a time in a queue. With `hc`: `hc machine ls --json`, to list the connected machines that are not temporary.
 - Shared keys: `space.colors` (space id to a color name or `#rrggbb`; other mods read it too) and `space-finder.git` (the git answers, by place).
-- Space colors: a space with no stored color gets the color of `ansi6`, `ansi3`, `ansi4`, `ansi5`, `ansi2`, `ansi1` that the fewest spaces use, once, and the finder stores it. The `~` space gets none.
+- Space colors: a space with no stored color gets the color of `ansi6`, `ansi3`, `ansi4`, `ansi5`, `ansi2`, `ansi1` that the fewest spaces use (the first in that order on a tie), once, and the finder stores it. The `~` space gets none.
 - Art: the shipped icons `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. The finder draws nothing else.
 - Theme colors: `popover`, `background`, `foreground`, `hover`, `border`, `accent`, `dim`, `muted`, `working`, `blocked`, `done`, `idle`.
 - Key: `keys.json` binds `ctrl-shift-s` to `mod.open:space-finder` in `global`.
@@ -112,7 +112,7 @@ What a fresh build gets wrong:
 - After you merge `keys.json` and restart Herdr, `ctrl-shift-s` in a focused terminal opens the finder.
 - With a blocked tab, the finder opens on the blocked filter with the cursor on a tab row. With none, it opens on `all`.
 - Each of `b`, `d`, `w`, `i` and `a` changes the list and the active chip.
-- `/` starts a search. Typing letters such as `chk` finds a tab named `checkout`. Esc keeps the query and shows the filter keys again. A second Esc closes the finder.
+- `/` starts a search. Typing letters such as `chk` finds a tab named `checkout`. Esc keeps the query, the search field border turns back to `border`, and `b d w i a` set the filter again. A second Esc closes the finder.
 - A worktree space shows under its main checkout with `└─` once git has answered for both.
 - ctrl-d closes the tab under the cursor.
 - Enter goes to the tab under the cursor.
