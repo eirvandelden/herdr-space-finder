@@ -38,7 +38,7 @@ Opening:
 
 - The finder opens in filter mode. The filter is blocked when any tab is blocked, else all. The query is empty.
 - The cursor starts on the current tab (the active tab of the active space) when that tab shows under the opening filter, else on the first tab row, else on the first row that can be picked (a head and a "none" line cannot be picked).
-- The finder focuses the list at once and again after 600 ms.
+- The finder focuses the list at once. After 600 ms it focuses again: the list in filter mode, the search field in search mode.
 
 Keys in filter mode:
 
@@ -89,7 +89,7 @@ What the mod runs and reads, which you should tell the person before adding it:
 - It runs `git rev-parse --path-format=absolute --show-toplevel --git-common-dir` through `exec`, in each space's working folder, on each machine. On another machine the call goes through Herdr's machine connection. Git reads that repository's metadata. The call has a 5-second timeout.
 - It runs `hc machine ls --json`.
 - It loads two icons from the shipped `workspace-chrome` mod: `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. It assumes that mod is installed.
-- It reads and writes the shared keys `space.colors` and `space-finder.git`. It removes the `space.colors` entries of spaces that no longer exist, and other mods read that key.
+- It reads and writes the shared keys `space.colors` and `space-finder.git`. It removes the `space.colors` entries of spaces that no longer exist, and other mods read that key. Each write to `space-finder.git` keeps only the answers for current places.
 - It makes no HTTP request of its own.
 
 What a fresh build gets wrong:
