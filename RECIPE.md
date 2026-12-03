@@ -11,7 +11,7 @@ A window overlay (`overlay.kind: window`), 640px wide, padding 18px, gap 10px, `
 - The title row: "Space finder" (15px, semibold, `foreground`) and an "Esc" button on the right (11px, `dim`, 6px by 2px padding, rounded 5). Under the pointer the Esc button gets a `hover` background and `foreground` text.
 - The chip row, wrapping, gap 4px: five chips, each `<key> <filter> <count>`, for example `b blocked 2`, in the order `b blocked`, `d done`, `w working`, `i idle`, `a all`. A chip is 11px with padding 8px by 2px, gap 4px, rounded 5. The active chip is semibold in `foreground` on a `hover` background. The others are `dim`. Every chip gets a `hover` background under the pointer.
 - The search field: 36px high, horizontal padding 10px, gap 8px, rounded 9, a 1px border, `background` fill. It holds a 15px search icon in `dim` and a text input (12.8px, `foreground`) with the placeholder "/ to search". The border is `accent` in search mode, else `border`.
-- The list: at most 320px tall, followed by a 6px margin. It shows only the rows that fit and scrolls to keep the cursor row in view.
+- The list: at most 320px tall, followed by a 6px margin. It shows only the rows that fit and scrolls to keep the cursor row in view. When the rows overflow, the mouse wheel scrolls the list, and the cursor moves to the nearest row that stays in view.
 
 Rows in the list, in this order:
 
@@ -22,7 +22,7 @@ Rows in the list, in this order:
 - A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set.
 - The action rows, two plus one for each connected machine, 32px, rounded 7, gap 8px, `muted` color, side margin 4px, horizontal padding 10px, with a 12px `+` in front: "new tab" (4px extra top margin), "new space", and one "new space on <machine>" for each connected machine. The cursor row and the row under the pointer have a `hover` background.
 
-Space colors: `ansi6` `#22a99a`, `ansi3` `#e3814f`, `ansi4` `#5b8def`, `ansi5` `#8b7cf6`, `ansi2` `#3fae6a`, `ansi1` `#d9649a`. A stored value that is a `#rrggbb` string is used as it is. The space named `~` uses the `dim` color.
+Space colors: `ansi6` `#22a99a`, `ansi3` `#e3814f`, `ansi4` `#5b8def`, `ansi5` `#8b7cf6`, `ansi2` `#3fae6a`, `ansi1` `#d9649a`. A stored value that is a `#rrggbb` string is used as it is. Another stored name, which another mod can write, is a theme color, for example `ansi9`. The space named `~` uses the `dim` color.
 
 ## How it behaves
 
@@ -68,7 +68,7 @@ Search and order:
 - With a query, there is no fold. Trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score.
 - Worktree nesting: a worktree space shows under the first main checkout of the same machine and repository, but only when git has answered for both. Otherwise it shows flat, as its own space. Spaces on another machine nest only under main checkouts on that machine.
 - A tree is a main checkout and its worktree spaces. It ranks as one unit.
-- A git answer shown while the finder is open never changes, so the cursor never points at a moved row. A new answer shows the next time the finder opens.
+- A git answer shown while the finder is open never changes, so the cursor never points at a moved row. A changed answer shows the next time the finder opens; a first answer for a place with no entry shows at once.
 
 ## Built from
 
@@ -101,6 +101,7 @@ What a fresh build gets wrong:
 - `herdr.d.ts` reserves `close(cx)` on a view, so the method that closes the overlay is named `leave()` and calls `closeOverlay(props().overlay)`.
 - Esc in search mode must not close the window. The finder handles it and calls `stop_propagation()`. Test this by hand in Herdr.
 - A plain letter changes the filter only in filter mode. In search mode every character goes to the query.
+- The filter letters and `/` match the typed character in lower case (`e.key_char ?? e.key`), not the printed key. So `B` sets the filter too, and `/` works on a layout where it takes shift, such as Dvorak.
 - `rows()` is the one function that builds rows, and `onKey()` is the one that handles keys.
 - Herdr does not watch a symlinked mod folder. After a change, restart Herdr or relink the folder.
 - `ctrl-shift-f` is a poor key here: on Linux and Windows Herdr binds it to `terminal.search`, and a `terminal` binding wins over `global`. `ctrl-shift-s` is free in Herdr's guide and in the macOS app's default keys. The Linux and Windows default keymaps were not checked.
