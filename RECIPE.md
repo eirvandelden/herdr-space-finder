@@ -1,0 +1,119 @@
+# Space finder
+
+A keyboard-first window that finds a tab fast. It opens over Herdr, shows every tab under its space, and lets you narrow the list by status (`b` blocked, `d` done, `w` working, `i` idle, `a` all) or by fuzzy search (`/`). It opens on the blocked tabs when any tab needs you. A worktree space shows under the space of its main checkout.
+
+![Space finder](preview.png)
+
+## What you see
+
+A window overlay (`overlay.kind: window`), 640px wide, padding 18px, gap 10px, `popover` background, 13px text. From top to bottom:
+
+- The title row: "Space finder" (15px, semibold, `foreground`) and an "Esc" button on the right (11px, `dim`, 6px by 2px padding, rounded 5). Under the pointer the Esc button gets a `hover` background and `foreground` text.
+- The chip row, wrapping, gap 4px: five chips, each `<key> <filter> <count>`, for example `b blocked 2`, in the order `b blocked`, `d done`, `w working`, `i idle`, `a all`. A chip is 11px with padding 8px by 2px, gap 4px, rounded 5. The active chip is semibold in `foreground` on a `hover` background. The others are `dim`. Every chip gets a `hover` background under the pointer.
+- The search field: 36px high, horizontal padding 10px, gap 8px, rounded 9, a 1px border, `background` fill. It holds a 15px search icon in `dim` and a text input (12.8px, `foreground`) with the placeholder "/ to search". The border is `accent` in search mode, else `border`.
+- The list: at most 320px tall, followed by a 6px margin. It shows only the rows that fit and scrolls to keep the cursor row in view. When the rows overflow, the mouse wheel scrolls the list, and the cursor moves to the nearest row that stays in view.
+
+Rows in the list, in this order:
+
+- A space head, 29px: horizontal padding 10px, 10px above and 3px below, gap 8px, 11px semibold in `dim`. It holds an 18px avatar, rounded 5, 10.5px bold white text, filled with the space color, then the space name. The avatar shows the name's leading emoji, else its first letter in upper case, else `?`. A head is at half opacity when none of its main checkout's tabs show under the filter (only worktree spaces below it do).
+- A worktree space head sits under its main checkout's tabs, indented 18px, with a tree glyph before the avatar: `├─` for each worktree space except the last that shows, `└─` for the last. Its tab rows are indented 18px too.
+- A tab row, 32px: side margin 4px, horizontal padding 10px, gap 10px, rounded 7. It shows a status glyph in a 12px-wide cell (the spinner is 12px; the other glyphs use the 13px window text), the tab name (truncated, `foreground`, semibold when it is the current tab of the active space), then on the right: "needs you" (11px, `blocked` color) for a blocked tab, "finished" (11px, `done` color) for a done tab, and the agent program names joined with ` · ` (11px, `dim`), followed by two spaces and `+N` when those agents have N live descendant terminals. A program without a name reads `agent`. The cursor row and the row under the pointer have a `hover` background.
+- The earlier fold, 35px, after the busy trees: a 1px top border in `border`, 6px top margin, padding 10px by 6px, 12px `dim`. Its text is `earlier: N quiet space(s) ▾`, with `▴` while open. N counts the spaces with a tab that shows. The cursor row and the row under the pointer turn `foreground` on `hover`.
+- A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, horizontal padding 14px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set.
+- The action rows, two plus one for each connected machine, 32px, rounded 7, gap 8px, `muted` color, side margin 4px, horizontal padding 10px, with a `+` in a 12px-wide cell in front (13px window text): "new tab" (4px extra top margin), "new space", and one "new space on <machine>" for each connected machine. The cursor row and the row under the pointer have a `hover` background.
+
+Space colors: `ansi6` `#22a99a`, `ansi3` `#e3814f`, `ansi4` `#5b8def`, `ansi5` `#8b7cf6`, `ansi2` `#3fae6a`, `ansi1` `#d9649a`. A stored value that is a `#rrggbb` string is used as it is. Another stored name, which another mod can write, is a theme color, for example `ansi9`. The space named `~` uses the `dim` color.
+
+## How it behaves
+
+Status glyphs:
+
+- Working: a 12px spinner, `spin(900)`, in the `working` color.
+- Blocked: `●` in the `blocked` color. The row also says "needs you".
+- Done: `●` in the `done` color. The row also says "finished".
+- Idle: `○` in the `idle` color.
+- No status: `·` in `dim`.
+
+Opening:
+
+- The finder opens in filter mode. The filter is blocked when any tab is blocked, else all. The query is empty.
+- The cursor starts on the current tab (the active tab of the active space) when that tab shows under the opening filter, else on the first tab row, else on the first row that can be picked (a head and a "none" line cannot be picked).
+- The finder focuses the list at once. After 600 ms it focuses again: the list in filter mode, the search field in search mode.
+
+Keys in filter mode:
+
+- `b` `d` `w` `i` `a` set the filter and put the cursor on the first tab row.
+- `/` enters search mode and focuses the search field.
+- Up and Down move the cursor and wrap around at both ends. They work in both modes.
+- Enter goes to the cursor row.
+- Esc closes the finder.
+- ctrl-d closes the tab under the cursor and the finder. It works only on a tab row; on any other row it passes through unhandled. Every other ctrl key passes through unhandled, to Herdr's own bindings. With the alt or platform modifier, the filter letters, `/` and Enter pass through unhandled; Esc, Up and Down still work.
+
+Keys in search mode:
+
+- Every character types into the query, so `b` and `d` are letters here.
+- ctrl-d closes the tab under the cursor and the finder, as in filter mode. Every other ctrl key passes through unhandled, to the search field and to Herdr's own bindings.
+- Up and Down move the cursor, as in filter mode.
+- Enter goes to the cursor row.
+- Esc returns to filter mode and keeps the query. A second Esc closes the finder.
+- Each change to the query puts the cursor on the first tab row.
+
+Clicks: a tab row goes to its tab. A chip sets the filter and puts the cursor on the first tab row. The earlier row opens or closes the fold and keeps the cursor on it. "new tab" opens a tab. "new space" opens a space, "new space on <machine>" one on that machine. The Esc button closes the finder. Going to a row closes the finder first.
+
+Search and order:
+
+- The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
+- A chip count counts the tabs that match the query, before the filter. A tab without a status counts only under `all`.
+- Without a query, trees with an agent status (busy) come first, blocked trees before the others, then in the order of the spaces. Trees without any agent status fold under the earlier row, and open when you pick that row.
+- With a query, there is no fold. Trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score.
+- Worktree nesting: a worktree space shows under the first main checkout of the same machine and repository, but only when git has answered for both. Otherwise it shows flat, as its own space. Spaces on another machine nest only under main checkouts on that machine.
+- A tree is a main checkout and its worktree spaces. It ranks as one unit.
+- A git answer shown while the finder is open never changes, so the cursor never points at a moved row. A changed answer shows the next time the finder opens; a first answer for a place with no entry shows at once.
+
+## Built from
+
+- One file, `mods/space-finder/main.js`, and `mods/space-finder/mod.json`: `{ "place": "none", "title": "Space finder", "cloned_from": { "name": "picker", "version": "0.1.15" }, "overlay": { "kind": "window", "width": 640 } }`.
+- Imports: `View`, `div`, `svg` from `gpui-kit`; `v_flex`, `h_flex`, `InputState`, `Input` from `gpui-base`; `agents`, `spaces`, `terminals`, `panes`, `exec`, `run`, `hc`, `theme`, `settings`, `props`, `closeOverlay`, `shared`, `setShared` from `herdr`. It imports nothing else.
+- Commands it runs with `run`: `tab.select` with `{ id }`, `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
+- Programs it runs, with `exec`: `git rev-parse --path-format=absolute --show-toplevel --git-common-dir`, once for each distinct place (the machine plus the working folder of the first pane in the space that has one, else the space's folder), in that folder, on that machine, with a 5000 ms timeout. There is one queue for each machine and one call at a time in a queue. With `hc`: `hc machine ls --json`, to list the connected machines that are not temporary.
+- Shared keys: `space.colors` (space id to a color name or `#rrggbb`; other mods read it too) and `space-finder.git` (the git answers, by place).
+- Space colors: a space with no stored color gets the color of `ansi6`, `ansi3`, `ansi4`, `ansi5`, `ansi2`, `ansi1` that the fewest spaces use (the first in that order on a tie), once, and the finder stores it. The `~` space gets none.
+- Art: the shipped icons `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. The finder draws nothing else.
+- Theme colors: `popover`, `background`, `foreground`, `hover`, `border`, `accent`, `dim`, `muted`, `working`, `blocked`, `done`, `idle`.
+- Key: `keys.json` binds `ctrl-shift-s` to `mod.open:space-finder` in `global`.
+
+## Watch out
+
+What the mod runs and reads, which you should tell the person before adding it:
+
+- It runs `git rev-parse --path-format=absolute --show-toplevel --git-common-dir` through `exec`, in each space's working folder, on each machine. On another machine the call goes through Herdr's machine connection. Git reads that repository's metadata. The call has a 5-second timeout.
+- It runs `hc machine ls --json`.
+- It loads two icons from the shipped `workspace-chrome` mod: `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. It assumes that mod is installed.
+- It reads and writes the shared keys `space.colors` and `space-finder.git`. It removes the `space.colors` entries of spaces that no longer exist, and other mods read that key. Each write to `space-finder.git` keeps only the answers for current places.
+- It makes no HTTP request of its own.
+
+What a fresh build gets wrong:
+
+- A place that git answers "not a git repository" for gets a cached negative answer (`null`), and its space shows flat. A rejected call, a timeout or any other failure writes nothing and changes nothing. The 5-second timeout keeps a sleeping machine from stalling the finder.
+- A git answer is copied into the open finder only for a place that has no entry yet.
+- The runtime is QuickJS: no Node APIs, no `setTimeout` (use `cx.timer.after`). Avoid newer built-ins such as `Object.groupBy`. A mod has no DOM.
+- The mod must stay one file. Herdr refuses a path import (`./`, `../`, `/`) from a linked mod folder.
+- `herdr.d.ts` reserves `close(cx)` on a view, so the method that closes the overlay is named `leave()` and calls `closeOverlay(props().overlay)`.
+- Esc in search mode must not close the window. The finder handles it and calls `stop_propagation()`. Test this by hand in Herdr.
+- A plain letter changes the filter only in filter mode. In search mode every character goes to the query.
+- The filter letters and `/` match the typed character in lower case (`e.key_char ?? e.key`), not the printed key. So `B` sets the filter too, and `/` works on a layout where the printed key is not `/`, such as Dvorak, and on one where `/` takes shift, such as German QWERTZ.
+- `rows()` is the one function that builds rows, and `onKey()` is the one that handles keys.
+- Herdr does not watch a symlinked mod folder. After a change, restart Herdr or relink the folder.
+- `ctrl-shift-f` is a poor key here: on Linux and Windows Herdr binds it to `terminal.search`, and a `terminal` binding wins over `global`. `ctrl-shift-s` is free in Herdr's guide and in the macOS app's default keys. The Linux and Windows default keymaps were not checked.
+- Row heights are fixed (head 29px, tab 32px, earlier 35px, new tab 36px with its margin, the other rows 32px). The scroll position is computed from them.
+
+## Done when
+
+- `herdr-app check mods/space-finder` reports no error.
+- After you merge `keys.json` and restart Herdr, `ctrl-shift-s` in a focused terminal opens the finder.
+- With a blocked tab, the finder opens on the blocked filter with the cursor on a tab row. With none, it opens on `all`.
+- Each of `b`, `d`, `w`, `i` and `a` changes the list and the active chip.
+- `/` starts a search. Typing letters such as `chk` finds a tab named `checkout`. Esc keeps the query, the search field border turns back to `border`, and `b d w i a` set the filter again. A second Esc closes the finder.
+- A worktree space shows under its main checkout with `└─` once git has answered for both.
+- ctrl-d closes the tab under the cursor.
+- Enter goes to the tab under the cursor.
