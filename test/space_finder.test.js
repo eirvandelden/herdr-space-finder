@@ -264,11 +264,11 @@ test("quiet spaces fold under earlier and show while searching", async () => {
 
 test("matches tags each match with its group", async () => {
   statuses();
-  const { finder, cx } = await open();
-  press(finder, cx, "a");
-  const { found } = finder.matches("");
-  assert.equal(found.length, 2);
-  assert.ok(found.flatMap((f) => f.ctxs).every((c) => c.group === "filter"));
+  const { finder } = await open();
+  assert.equal(finder.filter, "blocked");
+  const { found } = finder.matches("b");
+  const tags = Object.fromEntries(found.flatMap((f) => f.ctxs).map((c) => [c.ctx.name, c.group]));
+  assert.deepEqual(tags, { "a-blocked": "filter", "b-blocked": "filter", "b-working": "other", "b-plain": "other" });
 });
 
 test("matches counts matches before the group", async () => {
@@ -286,9 +286,15 @@ function search(finder, cx, query) {
   press(finder, cx, "escape");
 }
 
-/** Rows as "head:<name>", "ctx:<tab>" and "divider:<n>", for reading both groups at a glance. */
-const layout = (finder) =>
-  finder.rows().filter((r) => ["head", "ctx", "divider", "none"].includes(r.kind)).map((r) => (r.kind === "head" ? `head:${r.w.name}` : r.kind === "ctx" ? `ctx:${r.ctx.name}` : r.kind === "divider" ? `divider:${r.count}` : "none"));
+const LABEL = {
+  head: (r) => `head:${r.w.name}`,
+  ctx: (r) => `ctx:${r.ctx.name}`,
+  divider: (r) => `divider:${r.count}`,
+  none: () => "none",
+};
+
+/** Rows as "head:<name>", "ctx:<tab>", "divider:<n>" and "none", for reading both groups at a glance. */
+const layout = (finder) => finder.rows().filter((r) => r.kind in LABEL).map((r) => LABEL[r.kind](r));
 
 function chkSpaces() {
   addSpace("s1", "alpha", { tabs: [["checkout-fix", "blocked"]] });
@@ -312,16 +318,14 @@ test("a query shows tabs outside the filter below a divider", async () => {
 });
 
 test("an empty filter group starts with the divider", async () => {
-  chkSpaces();
+  addSpace("s1", "alpha", { tabs: [["checkout-fix", "idle"]] });
+  addSpace("s2", "beta", { tabs: [["chk-notes"], ["checkout", "idle"]] });
+  addSpace("s3", "journal", { tabs: [["shell", "blocked"]] });
   const { finder, cx } = await open();
+  assert.equal(finder.filter, "blocked");
   search(finder, cx, "chk");
-  fixture.spaces[0].tabs[0].status = "idle";
-  fixture.spaces[0].status = "idle";
-  fixture.agents.length = 0;
-  fixture.spaces[1].tabs[1].status = "idle";
-  press(finder, cx, "w");
-  assert.equal(finder.filter, "working");
   const rows = finder.rows();
+  assert.equal(layout(finder)[0], "divider:3");
   assert.equal(rows[0].kind, "divider");
   assert.ok(!rows.some((r) => r.kind === "none"));
   assert.equal(selected(finder).kind, "ctx");
