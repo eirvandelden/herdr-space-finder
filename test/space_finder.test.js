@@ -258,3 +258,20 @@ test("quiet spaces fold under earlier and show while searching", async () => {
   finder.input.type("q2", cx);
   assert.deepEqual(tabNames(finder), ["q2-tab"]);
 });
+
+test("matches tags each match with its group", async () => {
+  statuses();
+  const { finder, cx } = await open();
+  press(finder, cx, "a");
+  const { found } = finder.matches("");
+  assert.equal(found.length, 2);
+  assert.ok(found.flatMap((f) => f.ctxs).every((c) => c.group === "filter"));
+});
+
+test("matches counts matches before the group", async () => {
+  statuses();
+  const { finder } = await open();
+  const { found, counts } = finder.matches("");
+  assert.deepEqual(counts, { all: 6, blocked: 2, done: 1, working: 1, idle: 1 });
+  assert.deepEqual(found.map((f) => f.ctxs.length), [1, 1]);
+});

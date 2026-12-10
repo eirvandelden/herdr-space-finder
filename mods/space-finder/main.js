@@ -53,6 +53,10 @@ function spaceAvatar(name) {
 /** @typedef {import("herdr").SpaceInfo} SpaceInfo */
 /** @typedef {import("herdr").TabInfo} TabInfo */
 /** @typedef {import("herdr").AgentInfo} AgentInfo */
+/** @typedef {"filter"|"other"} Group */
+/** @typedef {{ w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, s: number, group: Group }} Match */
+/** @typedef {{ w: SpaceInfo, index: number, g: GitAnswer, ctxs: Match[] }} Found  one space with its matches */
+/** @typedef {{ main: Found, kids: Found[], members: Found[], best: number, blocked: boolean, busy: boolean }} Tree */
 /** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
  *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number }
  *   | { kind: "earlier", count: number } | { kind: "none", filter: Filter, query: string }
@@ -111,6 +115,49 @@ export function worktree(machine, stdout) {
   return { repo: JSON.stringify([machine, common]), linked: common !== `${top}/.git` };
 }
 
+/** The two-group rule: the group of a tab that matches the query.
+ * @param {Filter} filter @param {string} query  trimmed @param {string|null} status
+ * @returns {Group|null} "filter" when filter is all or status equals it; else null */
+export function groupOf(filter, query, status) {
+  return filter === "all" || status === filter ? "filter" : null;
+}
+
+/** Nests each worktree space under the first main checkout of its [machine, repo]; both need a git answer.
+ * Keeps only trees with a match. Sets best, blocked and busy. Does not order.
+ * @param {Found[]} found @returns {Tree[]} */
+export function nest(found) {
+  const mains = new Map();
+  for (const p of found) if (p.g && !p.g.linked && !mains.has(p.g.repo)) mains.set(p.g.repo, p);
+  const kids = new Map();
+  for (const p of found) {
+    const main = p.g?.linked && mains.get(p.g.repo);
+    if (main) kids.set(main, [...(kids.get(main) ?? []), p]);
+  }
+  const nested = new Set([...kids.values()].flat());
+  const best = (m) => Math.max(0, ...m.ctxs.map((c) => c.s));
+  return found
+    .filter((p) => !nested.has(p))
+    .map((p) => ({ main: p, kids: kids.get(p) ?? [] }))
+    .map((t) => ({ ...t, members: [t.main, ...t.kids] }))
+    .filter((t) => t.members.some((m) => m.ctxs.length))
+    .map((t) => ({
+      ...t,
+      best: Math.max(...t.members.map(best)),
+      blocked: t.members.some((m) => m.w.status === "blocked"),
+      busy: t.members.some((m) => m.w.status),
+    }));
+}
+
+/** A new array, input untouched. With a query: best score, then blocked first, then space index.
+ * Without: blocked first, then space index.
+ * @param {Tree[]} trees @param {string} query @returns {Tree[]} */
+export function order(trees, query) {
+  const byIndex = (a, b) => a.main.index - b.main.index;
+  const byBlocked = (a, b) => b.blocked - a.blocked;
+  if (query) return [...trees].sort((a, b) => b.best - a.best || byBlocked(a, b) || byIndex(a, b));
+  return [...trees].sort((a, b) => byBlocked(a, b) || byIndex(a, b));
+}
+
 /** @param {Row[]} rows @returns {Row[]} rows other than "head" and "none" */
 export function pickable(rows) {
   return rows.filter((r) => r.kind !== "head" && r.kind !== "none");
@@ -161,14 +208,11 @@ export default class SpaceFinder extends View {
     return Math.max(0, pickable(this.rows()).findIndex((r) => r.kind === "ctx"));
   }
 
-  /** The ONE row-building function. Applies the query (score), then the filter, then nests worktree spaces under the
-   *  first main checkout of their [machine, repo] (from this.git), then orders trees: with a query by best score,
-   *  then blocked first, then space index; without a query busy before quiet, blocked first. Adds the earlier fold
-   *  (none while a query is set), a "none" row when no tab shows, then "new" and "space" rows.
-   *  Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
-   *  @returns {Row[] & { counts: Counts }} */
-  rows() {
-    const q = this.query.trim();
+  /** Every tab that matches the query, one Found for EVERY space in space order, also a space with no match (an empty
+   *  ctxs keeps a main checkout available as a dimmed head above a matching worktree). Counts each match in the chip
+   *  counts before groupOf; drops a tab whose group is null; computes the agent team only for kept tabs.
+   *  @param {string} q trimmed query @returns {{ found: Found[], counts: Counts }} */
+  matches(q) {
     const all = agents();
     const live = terminals().filter((x) => x.state === "live");
     const teamOf = (addrs) => {
@@ -179,7 +223,7 @@ export default class SpaceFinder extends View {
     };
     const ps = panes();
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
-    const groups = spaces().map((w, index) => {
+    const found = spaces().map((w, index) => {
       const ctxs = [];
       for (const ctx of w.tabs) {
         const mine = all.filter((a) => a.tab === ctx.id);
@@ -187,34 +231,24 @@ export default class SpaceFinder extends View {
         if (s === null) continue;
         counts.all++;
         if (ctx.status) counts[ctx.status]++;
-        if (this.filter === "all" || ctx.status === this.filter) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s });
+        const group = groupOf(this.filter, q, ctx.status);
+        if (group) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s, group });
       }
       if (q) ctxs.sort((a, b) => b.s - a.s);
-      return { w, index, g: this.git[where(w, ps)] ?? null, ctxs, best: Math.max(0, ...ctxs.map((c) => c.s)) };
+      return { w, index, g: this.git[where(w, ps)] ?? null, ctxs };
     });
-    const mains = new Map();
-    for (const p of groups) if (p.g && !p.g.linked && !mains.has(p.g.repo)) mains.set(p.g.repo, p);
-    const kids = new Map();
-    for (const p of groups) {
-      const main = p.g?.linked && mains.get(p.g.repo);
-      if (main) kids.set(main, [...(kids.get(main) ?? []), p]);
-    }
-    const nested = new Set([...kids.values()].flat());
-    const trees = groups
-      .filter((p) => !nested.has(p))
-      .map((p) => ({ main: p, kids: kids.get(p) ?? [] }))
-      .map((t) => ({ ...t, members: [t.main, ...t.kids] }))
-      .filter((t) => t.members.some((m) => m.ctxs.length))
-      .map((t) => ({
-        ...t,
-        best: Math.max(...t.members.map((m) => m.best)),
-        blocked: t.members.some((m) => m.w.status === "blocked"),
-        busy: t.members.some((m) => m.w.status),
-      }));
-    const byIndex = (a, b) => a.main.index - b.main.index;
-    const byBlocked = (a, b) => b.blocked - a.blocked;
-    if (q) trees.sort((a, b) => b.best - a.best || byBlocked(a, b) || byIndex(a, b));
-    else trees.sort((a, b) => byBlocked(a, b) || byIndex(a, b));
+    return { found, counts };
+  }
+
+  /** The ONE row-building function. Builds the filter group with nest then order; without a query busy trees come
+   *  first and quiet trees fold under the earlier row (none while a query is set). Adds a "none" row when no tab shows,
+   *  then "new" and "space" rows. Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
+   *  @returns {Row[] & { counts: Counts }} */
+  rows() {
+    const q = this.query.trim();
+    const { found, counts } = this.matches(q);
+    const forest = (group) => order(nest(found.map((f) => ({ ...f, ctxs: f.ctxs.filter((c) => c.group === group) }))), q);
+    const trees = forest("filter");
     const out = [];
     const add = (t) => {
       out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length });
