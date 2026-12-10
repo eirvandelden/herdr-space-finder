@@ -19,7 +19,8 @@ Rows in the list, in this order:
 - A worktree space head sits under its main checkout's tabs, indented 18px, with a tree glyph before the avatar: `├─` for each worktree space except the last that shows, `└─` for the last. Its tab rows are indented 18px too.
 - A tab row, 32px: side margin 4px, horizontal padding 10px, gap 10px, rounded 7. It shows a status glyph in a 12px-wide cell (the spinner is 12px; the other glyphs use the 13px window text), the tab name (truncated, `foreground`, semibold when it is the current tab of the active space), then on the right: "needs you" (11px, `blocked` color) for a blocked tab, "finished" (11px, `done` color) for a done tab, and the agent program names joined with ` · ` (11px, `dim`), followed by two spaces and `+N` when those agents have N live descendant terminals. A program without a name reads `agent`. The cursor row and the row under the pointer have a `hover` background.
 - The earlier fold, 35px, after the busy trees: a 1px top border in `border`, 6px top margin, padding 10px by 6px, 12px `dim`. Its text is `earlier: N quiet space(s) ▾`, with `▴` while open. N counts the spaces with a tab that shows. The cursor row and the row under the pointer turn `foreground` on `hover`.
-- A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, horizontal padding 14px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set.
+- The divider, 35px, after the filter group, only when a query is set and the filter is not `all`: the same box as the earlier fold (a 1px top border in `border`, 6px top margin, padding 10px by 6px, 12px `dim`), with the text `in other filters: N`. N counts the tabs below it. Below it, the other-filter group: the matching tabs outside the filter, as space heads and tab rows. The divider cannot be clicked and the cursor never rests on it.
+- A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, horizontal padding 14px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set and no tab matches. When only the other-filter group has matches, there is no such line: the divider comes first.
 - The action rows, two plus one for each connected machine, 32px, rounded 7, gap 8px, `muted` color, side margin 4px, horizontal padding 10px, with a `+` in a 12px-wide cell in front (13px window text): "new tab" (4px extra top margin), "new space", and one "new space on <machine>" for each connected machine. The cursor row and the row under the pointer have a `hover` background.
 
 Space colors: `ansi6` `#22a99a`, `ansi3` `#e3814f`, `ansi4` `#5b8def`, `ansi5` `#8b7cf6`, `ansi2` `#3fae6a`, `ansi1` `#d9649a`. A stored value that is a `#rrggbb` string is used as it is. Another stored name, which another mod can write, is a theme color, for example `ansi9`. The space named `~` uses the `dim` color.
@@ -37,7 +38,7 @@ Status glyphs:
 Opening:
 
 - The finder opens in filter mode. The filter is blocked when any tab is blocked, else all. The query is empty.
-- The cursor starts on the current tab (the active tab of the active space) when that tab shows under the opening filter, else on the first tab row, else on the first row that can be picked (a head and a "none" line cannot be picked).
+- The cursor starts on the current tab (the active tab of the active space) when that tab shows under the opening filter, else on the first tab row, else on the first row that can be picked (a head, a divider and a "none" line cannot be picked).
 - The finder focuses the list at once. After 600 ms it focuses again: the list in filter mode, the search field in search mode.
 
 Keys in filter mode:
@@ -65,9 +66,9 @@ Search and order:
 - The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
 - A chip count counts the tabs that match the query, before the filter. A tab without a status counts only under `all`.
 - Without a query, trees with an agent status (busy) come first, blocked trees before the others, then in the order of the spaces. Trees without any agent status fold under the earlier row, and open when you pick that row.
-- With a query, there is no fold. Trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score.
+- With a query, there is no fold. Every tab that matches shows. The filter group (matches under the filter) comes first; with a filter other than `all`, the other-filter group (matches outside it) follows below the divider. Each group builds its own trees, so a space with matches in both shows its head in both. In each group, trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score. A tree counts as blocked when one of its spaces has a blocked tab, in either group.
 - Worktree nesting: a worktree space shows under the first main checkout of the same machine and repository, but only when git has answered for both. Otherwise it shows flat, as its own space. Spaces on another machine nest only under main checkouts on that machine.
-- A tree is a main checkout and its worktree spaces. It ranks as one unit.
+- A tree is a main checkout and its worktree spaces. It ranks as one unit within a group.
 - A git answer shown while the finder is open never changes, so the cursor never points at a moved row. A changed answer shows the next time the finder opens; a first answer for a place with no entry shows at once.
 
 ## Built from
@@ -105,7 +106,7 @@ What a fresh build gets wrong:
 - `rows()` is the one function that builds rows, and `onKey()` is the one that handles keys.
 - Herdr does not watch a symlinked mod folder. After a change, restart Herdr or relink the folder.
 - `ctrl-shift-f` is a poor key here: on Linux and Windows Herdr binds it to `terminal.search`, and a `terminal` binding wins over `global`. `ctrl-shift-s` is free in Herdr's guide and in the macOS app's default keys. The Linux and Windows default keymaps were not checked.
-- Row heights are fixed (head 29px, tab 32px, earlier 35px, new tab 36px with its margin, the other rows 32px). The scroll position is computed from them.
+- Row heights are fixed (head 29px, tab 32px, earlier 35px, divider 35px, new tab 36px with its margin, the other rows 32px). The scroll position is computed from them.
 
 ## Done when
 
@@ -114,6 +115,7 @@ What a fresh build gets wrong:
 - With a blocked tab, the finder opens on the blocked filter with the cursor on a tab row. With none, it opens on `all`.
 - Each of `b`, `d`, `w`, `i` and `a` changes the list and the active chip.
 - `/` starts a search. Typing letters such as `chk` finds a tab named `checkout`. Esc keeps the query, the search field border turns back to `border`, and `b d w i a` set the filter again. A second Esc closes the finder.
+- With the blocked filter and a query that also matches tabs of other statuses, those tabs show below an `in other filters: N` divider, and Down skips the divider.
 - A worktree space shows under its main checkout with `└─` once git has answered for both.
 - ctrl-d closes the tab under the cursor.
 - Enter goes to the tab under the cursor.

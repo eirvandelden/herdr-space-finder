@@ -5,7 +5,7 @@ Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://he
 ![The space finder: filter by status, search, go](images/space-finder.gif)
 
 - **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you.
-- **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Esc keeps the query, so a filter narrows it further.
+- **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Every tab that matches shows: those under the filter first, the rest below an `in other filters: N` divider. Esc keeps the query, and a filter key picks which matches come first.
 - **Worktrees under their repo.** A worktree space sits under its main checkout's space, also on a connected machine.
 
 | Blocked first | Search, with a worktree nested |
