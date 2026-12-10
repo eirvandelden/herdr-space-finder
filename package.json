@@ -1,6 +1,6 @@
 {
   "name": "herdr-space-finder",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A herdr-app mod: find a tab by status filter or fuzzy search, with worktree spaces nested under their main checkout.",
   "type": "module",
   "private": true,

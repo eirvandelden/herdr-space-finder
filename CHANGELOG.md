@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.3.0 - 2026-12-10
+
+### Changed
+
+- A search shows every tab that matches. Tabs under the filter come first; the rest follow below an `in other filters: N` divider. Before, a query showed only tabs under the filter, so finding a tab on the blocked filter needed `a` first.
+
 ## 0.2.0 - 2026-12-03
 
 ### Added
