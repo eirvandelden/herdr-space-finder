@@ -3,8 +3,9 @@
 // search, worktree spaces nested under their main checkout.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
-// every match shows, those outside the filter below a divider. Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
-// a tab. Last rows: new work (a tab here, a space on this computer or on each machine).
+// every match shows, those outside the filter below a divider. Esc leaves it (the query
+// stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes a tab. Last rows: new
+// work (a tab here, a space on this computer or on each machine).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -245,7 +246,8 @@ export default class SpaceFinder extends View {
 
   /** The ONE row-building function. Builds each group with nest then order. Adds the filter group's trees (without a
    *  query, quiet trees fold under the earlier row); when the other-filter group has trees, a divider row and those
-   *  trees; a "none" row only when both groups are empty; then the "new" and "space" rows. Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
+   *  trees; a "none" row only when both groups are empty; then the "new" and "space" rows. Puts chip counts (tabs
+   *  matching the query, before the filter) on the result as `counts`.
    *  @returns {Row[] & { counts: Counts }} */
   rows() {
     const q = this.query.trim();
@@ -385,7 +387,8 @@ export default class SpaceFinder extends View {
   }
 
   /** As picker, plus: chip row under the title (active chip highlighted); placeholder "/ to search"; head and ctx rows
-   *  indented by depth with the tree glyph; dim head; divider row ("in other filters: N"); "none" row ("No blocked tabs", "No tabs match");
+   *  indented by depth with the tree glyph; dim head; divider row ("in other filters: N"); "none" row
+   *  ("No blocked tabs", "No tabs match");
    *  on_key_down → onKey. First cursor: current tab if shown, else first ctx row. */
   render() {
     const t = theme();
