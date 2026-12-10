@@ -2,8 +2,8 @@
 // (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
 // search, worktree spaces nested under their main checkout.
 //
-// Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search,
-// Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
+// Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
+// every match shows, those outside the filter below a divider. Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
 // a tab. Last rows: new work (a tab here, a space on this computer or on each machine).
 
 import { View, div, svg } from "gpui-kit";
@@ -59,7 +59,7 @@ function spaceAvatar(name) {
 /** @typedef {{ main: Found, kids: Found[], members: Found[], best: number, blocked: boolean, busy: boolean }} Tree */
 /** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
  *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number }
- *   | { kind: "earlier", count: number } | { kind: "none", filter: Filter, query: string }
+ *   | { kind: "earlier", count: number } | { kind: "divider", count: number } | { kind: "none", filter: Filter, query: string }
  *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
 
 const FILTERS = [
@@ -117,9 +117,10 @@ export function worktree(machine, stdout) {
 
 /** The two-group rule: the group of a tab that matches the query.
  * @param {Filter} filter @param {string} query  trimmed @param {string|null} status
- * @returns {Group|null} "filter" when filter is all or status equals it; else null */
+ * @returns {Group|null} "filter" when filter is all or status equals it; else "other" when query is set; else null */
 export function groupOf(filter, query, status) {
-  return filter === "all" || status === filter ? "filter" : null;
+  if (filter === "all" || status === filter) return "filter";
+  return query ? "other" : null;
 }
 
 /** Nests each worktree space under the first main checkout of its [machine, repo]; both need a git answer.
@@ -158,9 +159,11 @@ export function order(trees, query) {
   return [...trees].sort((a, b) => byBlocked(a, b) || byIndex(a, b));
 }
 
-/** @param {Row[]} rows @returns {Row[]} rows other than "head" and "none" */
+const tabCount = (trees) => trees.reduce((n, t) => n + t.members.reduce((m, f) => m + f.ctxs.length, 0), 0);
+
+/** @param {Row[]} rows @returns {Row[]} rows other than "head", "divider" and "none" */
 export function pickable(rows) {
-  return rows.filter((r) => r.kind !== "head" && r.kind !== "none");
+  return rows.filter((r) => r.kind !== "head" && r.kind !== "divider" && r.kind !== "none");
 }
 
 export default class SpaceFinder extends View {
@@ -240,15 +243,16 @@ export default class SpaceFinder extends View {
     return { found, counts };
   }
 
-  /** The ONE row-building function. Builds the filter group with nest then order; without a query busy trees come
-   *  first and quiet trees fold under the earlier row (none while a query is set). Adds a "none" row when no tab shows,
-   *  then "new" and "space" rows. Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
+  /** The ONE row-building function. Builds each group with nest then order. Adds the filter group's trees (without a
+   *  query, quiet trees fold under the earlier row); when the other-filter group has trees, a divider row and those
+   *  trees; a "none" row only when both groups are empty; then the "new" and "space" rows. Puts chip counts (tabs matching the query, before the filter) on the result as `counts`.
    *  @returns {Row[] & { counts: Counts }} */
   rows() {
     const q = this.query.trim();
     const { found, counts } = this.matches(q);
     const forest = (group) => order(nest(found.map((f) => ({ ...f, ctxs: f.ctxs.filter((c) => c.group === group) }))), q);
     const trees = forest("filter");
+    const others = forest("other");
     const out = [];
     const add = (t) => {
       out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length });
@@ -266,7 +270,11 @@ export default class SpaceFinder extends View {
       out.push({ kind: "earlier", count: quiet.reduce((n, t) => n + t.members.filter((m) => m.ctxs.length).length, 0) });
       if (this.showEarlier) quiet.forEach(add);
     }
-    if (!trees.length) out.push({ kind: "none", filter: this.filter, query: q });
+    if (others.length) {
+      out.push({ kind: "divider", count: tabCount(others) });
+      others.forEach(add);
+    }
+    if (!trees.length && !others.length) out.push({ kind: "none", filter: this.filter, query: q });
     out.push({ kind: "new" });
     out.push({ kind: "space", machine: null });
     for (const m of this.machines) out.push({ kind: "space", machine: m });
@@ -377,7 +385,7 @@ export default class SpaceFinder extends View {
   }
 
   /** As picker, plus: chip row under the title (active chip highlighted); placeholder "/ to search"; head and ctx rows
-   *  indented by depth with the tree glyph; dim head; "none" row ("No blocked tabs", "No tabs match");
+   *  indented by depth with the tree glyph; dim head; divider row ("in other filters: N"); "none" row ("No blocked tabs", "No tabs match");
    *  on_key_down → onKey. First cursor: current tab if shown, else first ctx row. */
   render() {
     const t = theme();
@@ -393,7 +401,7 @@ export default class SpaceFinder extends View {
     // One continuous strip: each row (and the group title before it) at a fixed
     // y. Scrolling moves the strip only as far as it takes to keep the selected
     // row in view, so the arrows can't run the selection off the list.
-    const H = { head: 29, earlier: 35, new: 36, ctx: 32, space: 32, none: 32 };
+    const H = { head: 29, earlier: 35, divider: 35, new: 36, ctx: 32, space: 32, none: 32 };
     const tops = [];
     let y = 0;
     rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
@@ -433,6 +441,18 @@ export default class SpaceFinder extends View {
       if (r.kind === "none") {
         const text = r.query ? "No tabs match" : r.filter === "all" ? "No tabs" : `No ${r.filter} tabs`;
         return h_flex().id("sf-none").px(14).h(32).items_center().text_color(t.dim).child(text);
+      }
+      if (r.kind === "divider") {
+        return h_flex()
+          .id("sf-divider")
+          .mt(6)
+          .px(10)
+          .py(6)
+          .border_t(1)
+          .border_color(t.border)
+          .text_size(12)
+          .text_color(t.dim)
+          .child(`in other filters: ${r.count}`);
       }
       if (r.kind === "earlier") {
         return h_flex()

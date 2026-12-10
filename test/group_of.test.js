@@ -13,3 +13,8 @@ test("a matching status is in the filter group", () => {
 test("another status without a query is dropped", () => {
   assert.equal(groupOf("blocked", "", "idle"), null);
 });
+
+test("another status with a query is in the other-filter group", () => {
+  assert.equal(groupOf("blocked", "chk", "idle"), "other");
+  assert.equal(groupOf("blocked", "chk", null), "other");
+});
