@@ -117,8 +117,8 @@ export function press(finder, cx, name, extra) {
 /** The row the cursor rests on, after a render. */
 export const selected = (finder) => pickable(finder.rows())[finder.at];
 
-/** Tab names shown, in order. */
-export const tabNames = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
+/** Tab labels shown, in order. */
+export const labels = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
 
 /** Space names shown as headers, in order. */
 export const headers = (finder) => finder.rows().filter((r) => r.kind === "head").map((r) => r.w.name);

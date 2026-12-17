@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { addSpace, addSubAgent, open, reset, selected, tabNames, headers } from "./helpers.js";
+import { addSpace, addSubAgent, open, reset, selected, labels, headers } from "./helpers.js";
 
 beforeEach(reset);
 
@@ -16,7 +16,7 @@ test("opens on the blocked filter with the cursor on the blocked tab", async () 
   assert.equal(finder.mode, "filter");
   assert.equal(finder.filter, "blocked");
   assert.deepEqual(headers(finder), ["space-finder"]);
-  assert.deepEqual(tabNames(finder), ["claude"]);
+  assert.deepEqual(labels(finder), ["claude"]);
   assert.equal(selected(finder).ctx.name, "claude");
   assert.ok(!finder.rows().some((r) => r.kind === "divider"));
 });
@@ -25,7 +25,7 @@ test("opens on all with the cursor on the current tab when nothing is blocked", 
   threeSpaces({ blocked: false });
   const { finder } = await open();
   assert.equal(finder.filter, "all");
-  assert.deepEqual(tabNames(finder).sort(), ["claude", "main", "main", "notes"]);
+  assert.deepEqual(labels(finder).sort(), ["claude", "main", "main", "notes"]);
   assert.equal(selected(finder).ctx.name, "claude");
   assert.equal(selected(finder).w.name, "space-finder");
 });
@@ -43,10 +43,10 @@ test("each filter key shows only tabs of its status", async () => {
   const { finder, cx } = await open();
   for (const [letter, expected] of [["d", ["a-done"]], ["w", ["b-working"]], ["i", ["a-idle"]], ["b", ["a-blocked", "b-blocked"]]]) {
     press(finder, cx, letter);
-    assert.deepEqual(tabNames(finder), expected, letter);
+    assert.deepEqual(labels(finder), expected, letter);
   }
   press(finder, cx, "a");
-  assert.equal(tabNames(finder).length, 6);
+  assert.equal(labels(finder).length, 6);
 });
 
 test("chips show the count per filter", async () => {
@@ -64,7 +64,7 @@ test("search finds a tab by subsequence and ranks the closest first", async () =
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.input.type("sfm", cx);
-  assert.deepEqual(tabNames(finder), ["sfm", "main"]);
+  assert.deepEqual(labels(finder), ["sfm", "main"]);
   assert.equal(selected(finder).ctx.name, "sfm");
 });
 
@@ -92,13 +92,13 @@ test("a status filter groups the matches of a query", async () => {
   press(finder, cx, "/");
   finder.input.type("claude", cx);
   press(finder, cx, "escape");
-  assert.deepEqual(tabNames(finder), ["x", "z"]);
+  assert.deepEqual(labels(finder), ["x", "z"]);
   assert.equal(finder.rows().find((r) => r.kind === "divider").count, 1);
   press(finder, cx, "a");
-  assert.deepEqual(tabNames(finder), ["x", "z"]);
+  assert.deepEqual(labels(finder), ["x", "z"]);
   assert.ok(!finder.rows().some((r) => r.kind === "divider"));
   press(finder, cx, "d");
-  assert.deepEqual(tabNames(finder), ["z", "x"]);
+  assert.deepEqual(labels(finder), ["z", "x"]);
 });
 
 test("letters type into the query in search mode", async () => {
@@ -248,19 +248,19 @@ test("quiet spaces fold under earlier and show while searching", async () => {
   addSpace("s1", "busy", { tabs: [["work", "working"]] });
   for (const name of ["q1", "q2", "q3"]) addSpace(name, name, { tabs: [[`${name}-tab`]] });
   const { finder, cx } = await open();
-  assert.deepEqual(tabNames(finder), ["work"]);
+  assert.deepEqual(labels(finder), ["work"]);
   const earlier = finder.rows().find((r) => r.kind === "earlier");
   assert.equal(earlier.count, 3);
   assert.ok(renderTexts(finder).some((t) => t.startsWith("earlier: 3 quiet spaces")));
   press(finder, cx, "down");
   press(finder, cx, "enter");
-  assert.deepEqual(tabNames(finder), ["work", "q1-tab", "q2-tab", "q3-tab"]);
+  assert.deepEqual(labels(finder), ["work", "q1-tab", "q2-tab", "q3-tab"]);
   assert.deepEqual(calls.closeOverlay, []);
   press(finder, cx, "enter");
-  assert.deepEqual(tabNames(finder), ["work"]);
+  assert.deepEqual(labels(finder), ["work"]);
   press(finder, cx, "/");
   finder.input.type("q2", cx);
-  assert.deepEqual(tabNames(finder), ["q2-tab"]);
+  assert.deepEqual(labels(finder), ["q2-tab"]);
 });
 
 test("matches tags each match with its group", async () => {
@@ -341,7 +341,7 @@ test("the all filter never shows a divider", async () => {
   press(finder, cx, "a");
   search(finder, cx, "chk");
   assert.ok(!finder.rows().some((r) => r.kind === "divider"));
-  assert.deepEqual(tabNames(finder), ["chk-notes", "checkout", "checkout-fix"]);
+  assert.deepEqual(labels(finder), ["chk-notes", "checkout", "checkout-fix"]);
 });
 
 test("nothing matches says No tabs match and shows no divider", async () => {
@@ -402,7 +402,7 @@ test("chip counts stay the same with a query and a filter", async () => {
 /** The tab names a query shows, in row order. */
 function found(finder, cx, query) {
   search(finder, cx, query);
-  return tabNames(finder);
+  return labels(finder);
 }
 
 function idSpaces() {
@@ -531,8 +531,6 @@ test("a terminal id in a worktree space ranks its whole tree first", async () =>
 
 const CLAUDE = { key: "claude", name: "Claude Code", agent: true, shell: false };
 const ZSH = { key: "zsh", name: "zsh", agent: false, shell: true };
-const labels = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
-
 test("an unnamed agent tab shows its live title, not its position", async () => {
   const lead = { program: CLAUDE, title: "✳ Herdr-space-folders support" };
   addSpace("s1", "alpha", { tabs: [["main"], ["x", "idle", { named: false, lead }]] });
