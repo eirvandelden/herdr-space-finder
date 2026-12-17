@@ -6,7 +6,7 @@ export { fixture, calls, reset };
 const RANK = ["blocked", "done", "working", "idle"];
 const urgent = (statuses) => RANK.find((s) => statuses.includes(s)) ?? null;
 
-/** Adds a space to the fixture. `tabs`: [name, status?, { active?, agents?: [program] }?] */
+/** Adds a space to the fixture. `tabs`: [name, status?, { active?, agents?: [program], terminals?: [id] }?] */
 export function addSpace(id, name, { machine = null, folder = `/work/${name}`, active = false, tabs = [], cwd } = {}) {
   const built = tabs.map(([tabName, status = null, opts = {}], i) => ({
     id: `${id}-t${i + 1}`,
@@ -57,7 +57,18 @@ export function addSpace(id, name, { machine = null, folder = `/work/${name}`, a
     }
   });
   fixture.panes.push({ tab: `${id}-t1`, cwd: cwd ?? folder });
+  built.forEach((tab, i) => {
+    for (const address of tabs[i][2]?.terminals ?? []) {
+      fixture.panes.push({ pane: `p-${address}`, tab: tab.id, terminal: address, cwd: cwd ?? folder });
+      fixture.terminals.push({ address, parent: null, state: "live" });
+    }
+  });
   return fixture.spaces.at(-1);
+}
+
+/** Adds a terminal without a pane, such as a sub-agent, started by `parent`. */
+export function addSubAgent(address, parent, state = "live") {
+  fixture.terminals.push({ address, parent, state });
 }
 
 /** A fake Context: spawn runs the async function, everything else only counts. */

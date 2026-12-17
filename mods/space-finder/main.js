@@ -1,11 +1,13 @@
 // Space finder: go to a tab by status filter or fuzzy search. Cloned from Herdr's picker mod
 // (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
-// search, worktree spaces nested under their main checkout.
+// search, worktree spaces nested under their main checkout, terminal ids.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
 // every match shows, those outside the filter below a divider. Esc leaves it (the query
 // stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes a tab. Last rows: new
-// work (a tab here, a space on this computer or on each machine).
+// work (a tab here, a space on this computer or on each machine). A query that is a terminal
+// id, or the start of one (t117, vps/t5), ranks the tab that holds it first; Enter then
+// focuses that terminal. Every tab row lists its terminal ids.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -55,11 +57,16 @@ function spaceAvatar(name) {
 /** @typedef {import("herdr").TabInfo} TabInfo */
 /** @typedef {import("herdr").AgentInfo} AgentInfo */
 /** @typedef {"filter"|"other"} Group */
-/** @typedef {{ w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, s: number, group: Group }} Match */
+/** @typedef {import("herdr").PaneInfo} PaneInfo */
+/** @typedef {{ address: string, pane: string }} TabTerminal
+ *  address: the terminal id; pane: the pane id of the terminal itself, or for a sub-agent of its nearest ancestor with a pane */
+/** @typedef {{ w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, s: number, group: Group,
+ *   terms: TabTerminal[], hits: string[], focus: string|null }} Match  hits: matched ids; focus: pane id of the best hit */
 /** @typedef {{ w: SpaceInfo, index: number, g: GitAnswer, ctxs: Match[] }} Found  one space with its matches */
 /** @typedef {{ main: Found, kids: Found[], members: Found[], best: number, blocked: boolean, busy: boolean }} Tree */
 /** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
- *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number }
+ *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number,
+ *       terms: TabTerminal[], hits: string[], focus: string|null }
  *   | { kind: "earlier", count: number } | { kind: "divider", count: number } | { kind: "none", filter: Filter, query: string }
  *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
 
@@ -74,6 +81,10 @@ const FILTER_KEYS = Object.fromEntries(FILTERS);
 const CACHE = "space-finder.git";
 const GIT_TIMEOUT = 5000;
 const WORD_START = /[\s\-_./:]/;
+// An id match outranks every fuzzy match: score() adds at most 33 points per query character.
+export const ID_PREFIX = 100000;
+export const ID_EXACT = 200000;
+const ID_SHAPE = /^t\d[0-9a-z]*$/;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -106,6 +117,40 @@ export function score(query, text) {
   }
   const best = Math.max(...prev.map((v) => v ?? -Infinity));
   return best === -Infinity ? null : Math.max(1, best);
+}
+
+/** Every tab's terminals: pane terminals in pane order, then live sub-agents in parent-walk order.
+ * A sub-agent belongs to the tab of its nearest ancestor with a pane; a terminal with its own pane belongs to that pane only.
+ * @param {PaneInfo[]} panes @param {Record<string, any>[]} terminals @returns {Map<string, TabTerminal[]>} keyed by tab id */
+export function terminalsByTab(panes, terminals) {
+  const withPane = new Set(panes.map((p) => p.terminal).filter(Boolean));
+  const kids = new Map();
+  for (const x of terminals) {
+    if (x.state !== "live" || withPane.has(x.address)) continue;
+    kids.set(x.parent, [...(kids.get(x.parent) ?? []), x.address]);
+  }
+  const byTab = new Map();
+  const add = (tab, term) => byTab.set(tab, [...(byTab.get(tab) ?? []), term]);
+  for (const p of panes.filter((x) => x.terminal)) add(p.tab, { address: p.terminal, pane: p.pane });
+  for (const p of panes.filter((x) => x.terminal)) {
+    const walk = (address) => (kids.get(address) ?? []).forEach((k) => (add(p.tab, { address: k, pane: p.pane }), walk(k)));
+    walk(p.terminal);
+  }
+  return byTab;
+}
+
+/** Id match of a query against one terminal id. Null unless the bare part of the query (after any `machine/`)
+ * is `t`, a digit, then base-36 characters. Compares case-insensitively against the full id and, for a query
+ * without `/`, the part after the id's `/`.
+ * @param {string} query trimmed @param {string} terminalId
+ * @returns {number|null} ID_EXACT on equality, ID_PREFIX on a prefix, else null */
+export function idMatch(query, terminalId) {
+  const q = query.toLowerCase();
+  if (!ID_SHAPE.test(q.slice(q.lastIndexOf("/") + 1))) return null;
+  const id = terminalId.toLowerCase();
+  const forms = q.includes("/") ? [id] : [id, id.slice(id.lastIndexOf("/") + 1)];
+  if (forms.includes(q)) return ID_EXACT;
+  return forms.some((f) => f.startsWith(q)) ? ID_PREFIX : null;
 }
 
 /** @param {string|null} machine @param {string} stdout  line 1 toplevel, line 2 common dir
@@ -226,17 +271,23 @@ export default class SpaceFinder extends View {
       return n;
     };
     const ps = panes();
+    const byTab = terminalsByTab(ps, terminals());
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
     const found = spaces().map((w, index) => {
       const ctxs = [];
       for (const ctx of w.tabs) {
         const mine = all.filter((a) => a.tab === ctx.id);
-        const s = score(q, [w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
-        if (s === null) continue;
+        const fuzzy = score(q, [w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
+        const terms = byTab.get(ctx.id) ?? [];
+        const scored = terms.map((term) => ({ term, id: idMatch(q, term.address) })).filter((x) => x.id !== null);
+        if (fuzzy === null && !scored.length) continue;
+        const best = scored.reduce((top, x) => (x.id > (top?.id ?? 0) ? x : top), null);
+        const s = Math.max(fuzzy ?? 0, best?.id ?? 0);
+        const hits = scored.map((x) => x.term.address);
         counts.all++;
         if (ctx.status) counts[ctx.status]++;
         const group = groupOf(this.filter, q, ctx.status);
-        if (group) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s, group });
+        if (group) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s, group, terms, hits, focus: best?.term.pane ?? null });
       }
       if (q) ctxs.sort((a, b) => b.s - a.s);
       return { w, index, g: this.git[where(w, ps)] ?? null, ctxs };
@@ -331,8 +382,10 @@ export default class SpaceFinder extends View {
       return;
     }
     this.leave();
-    if (r.kind === "ctx") run("tab.select", { id: r.ctx.id });
-    else if (r.kind === "new") run("tab.new");
+    if (r.kind === "ctx") {
+      run("tab.select", { id: r.ctx.id });
+      if (r.focus) run("pane.focus", { pane: r.focus });
+    } else if (r.kind === "new") run("tab.new");
     else if (r.kind === "space") run("space.new", { machine: r.machine ?? "" });
   }
 
@@ -384,6 +437,16 @@ export default class SpaceFinder extends View {
   glyph(t, st) {
     if (st === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900);
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
+  }
+
+  /** A tab's terminal ids, dim; the ids the query matches, bright. Does not shrink, so the tab name truncates first.
+   *  @param {any} t theme @param {Row} r a "ctx" row */
+  idLabel(t, r) {
+    const parts = r.terms.flatMap(({ address }, i) => [
+      ...(i ? [div().child(" · ")] : []),
+      div().text_color(r.hits.includes(address) ? t.foreground : t.dim).child(address),
+    ]);
+    return h_flex().flex_none().text_size(11).text_color(t.dim).children(parts);
   }
 
   /** As picker, plus: chip row under the title (active chip highlighted); placeholder "/ to search"; head and ctx rows
@@ -512,7 +575,8 @@ export default class SpaceFinder extends View {
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
-        .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")));
+        .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")))
+        .when(r.terms.length > 0, (el) => el.child(this.idLabel(t, r)));
     };
 
     const chip = ([letter, name]) =>
