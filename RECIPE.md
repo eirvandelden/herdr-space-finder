@@ -63,10 +63,9 @@ Clicks: a tab row goes to its tab, and to the matched terminal when an id match 
 
 Search and order:
 
+- The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
 - Id match: a query whose part after any `machine/` is `t`, a digit, then letters and digits (`t117`, `t11`, `vps/t5`) also matches terminal ids. It matches when it is a prefix of a terminal id, compared case-insensitively. A query without `/` also matches the part of a remote id after its `/`, so `t51` finds `vps/t51`. An exact id ranks above a prefix, and both rank above every fuzzy match in the same group. Ids never join the fuzzy text. A tree still ranks as one unit. An id match follows the same filter rules as a fuzzy match, so it can show below the divider.
 - The best matched terminal is the exact one before a prefix one, then a pane terminal before a sub-agent, then in pane order. A sub-agent has no pane, so Enter focuses the nearest ancestor that has one.
-
-- The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
 - A chip count counts the tabs that match the query, before the filter. A tab without a status counts only under `all`.
 - Without a query, trees with an agent status (busy) come first, blocked trees before the others, then in the order of the spaces. Trees without any agent status fold under the earlier row, and open when you pick that row.
 - With a query, there is no fold. Every tab that matches shows. The filter group (matches under the filter) comes first; with a filter other than `all`, the other-filter group (matches outside it) follows below the divider. Each group builds its own trees, so a space with matches in both shows its head in both. In each group, trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score. A tree counts as blocked when one of its spaces has a blocked tab, in either group.
