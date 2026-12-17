@@ -161,6 +161,14 @@ export function idMatch(query, terminalId) {}
 
 `Match` gains `terms: TabTerminal[]`, `hits: string[]` (matched ids) and `focus: string|null` (the pane id of the best hit). The `ctx` row carries them through `rows()` unchanged. `matches(q)` sets `s` to the larger of the fuzzy score and the best id score; a tab with neither stays out. `go(r)` runs `pane.focus {pane: r.focus}` after `tab.select` when `r.focus` is set. An explicit pane id targets a model pane (herdr.d.ts), so a visible layout terminal block elsewhere cannot take the focus. `render()` adds the id label after the agent names.
 
+`SpaceFinder#idLabel(t, r)`, a render helper beside `glyph(t, st)`, draws the id label:
+
+```js
+/** A tab's terminal ids, dim; the ids the query matches, bright. Does not shrink, so the tab name truncates first.
+ *  @param {any} t theme @param {Row} r a "ctx" row */
+idLabel(t, r) {}
+```
+
 Not checked: JavaScript mod, JSDoc types only (no Steep, no RBS).
 
 ### Complexity
