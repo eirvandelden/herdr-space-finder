@@ -443,6 +443,21 @@ test("a sub-agent id finds the tab of its parent pane", async () => {
   assert.deepEqual(found(finder, cx, "t2a3"), ["build"]);
 });
 
+test("matches reads the terminal list once", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", null, { terminals: ["t117"] }]] });
+  addSubAgent("t2a3", "t117");
+  const { finder } = await open();
+  const list = fixture.terminals;
+  let reads = 0;
+  Object.defineProperty(fixture, "terminals", { configurable: true, enumerable: true, get: () => (reads++, list) });
+  try {
+    finder.matches("t117");
+  } finally {
+    Object.defineProperty(fixture, "terminals", { value: list, writable: true, configurable: true, enumerable: true });
+  }
+  assert.equal(reads, 1);
+});
+
 test("a remote terminal id matches with and without its machine", async () => {
   addSpace("s1", "alpha", { tabs: [["local", null, { terminals: ["t51"] }]] });
   addSpace("s2", "remote", { machine: "vps", tabs: [["far", null, { terminals: ["vps/t51"] }]] });

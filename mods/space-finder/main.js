@@ -263,7 +263,8 @@ export default class SpaceFinder extends View {
    *  @param {string} q trimmed query @returns {{ found: Found[], counts: Counts }} */
   matches(q) {
     const all = agents();
-    const live = terminals().filter((x) => x.state === "live");
+    const ts = terminals();
+    const live = ts.filter((x) => x.state === "live");
     const teamOf = (addrs) => {
       let n = 0;
       const walk = (a) => live.filter((x) => x.parent === a).forEach((k) => (n++, walk(k.address)));
@@ -271,7 +272,7 @@ export default class SpaceFinder extends View {
       return n;
     };
     const ps = panes();
-    const byTab = terminalsByTab(ps, terminals());
+    const byTab = terminalsByTab(ps, ts);
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
     const found = spaces().map((w, index) => {
       const ctxs = [];
