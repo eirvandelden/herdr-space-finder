@@ -212,6 +212,7 @@ test("enter goes to the tab", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "enter");
   assert.deepEqual(calls.run.at(-1), ["tab.select", { id: "s1-t1" }]);
+  assert.ok(!calls.run.some(([name]) => name === "pane.focus"));
   assert.deepEqual(calls.closeOverlay, ["overlay-1"]);
 });
 
