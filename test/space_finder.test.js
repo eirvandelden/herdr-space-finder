@@ -528,3 +528,66 @@ test("a terminal id in a worktree space ranks its whole tree first", async () =>
   search(finder, cx, "t117");
   assert.deepEqual(layout(finder), ["head:dotfiles", "head:dotfiles-wt", "ctx:feature", "head:journal", "ctx:t117-notes"]);
 });
+
+const CLAUDE = { key: "claude", name: "Claude Code", agent: true, shell: false };
+const ZSH = { key: "zsh", name: "zsh", agent: false, shell: true };
+const labels = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
+
+test("an unnamed agent tab shows its live title, not its position", async () => {
+  const lead = { program: CLAUDE, title: "✳ Herdr-space-folders support" };
+  addSpace("s1", "alpha", { tabs: [["main"], ["x", "idle", { named: false, lead }]] });
+  const { finder } = await open();
+  assert.ok(labels(finder).includes("Herdr-space-folders support"));
+  const texts = renderTexts(finder);
+  assert.ok(texts.includes("Herdr-space-folders support"));
+  assert.ok(!texts.includes("2"));
+});
+
+test("an unnamed tab shows its program, else Terminal", async () => {
+  addSpace("s1", "alpha", { tabs: [["x", "idle", { named: false, lead: { program: ZSH, title: "" } }], ["y", "idle", { named: false }]] });
+  const { finder } = await open();
+  assert.deepEqual(labels(finder), ["zsh", "Terminal"]);
+});
+
+test("a tab someone named keeps its name under a live title", async () => {
+  addSpace("s1", "alpha", { tabs: [["notes", "idle", { lead: { program: CLAUDE, title: "Fix the build" } }]] });
+  const { finder } = await open();
+  assert.deepEqual(labels(finder), ["notes"]);
+});
+
+test("a tab named after its program shows the live title", async () => {
+  addSpace("s1", "alpha", { tabs: [["Claude Code", "idle", { lead: { program: CLAUDE, title: "Fix the build" } }]] });
+  const { finder } = await open();
+  assert.deepEqual(labels(finder), ["Fix the build"]);
+  assert.ok(renderTexts(finder).includes("Fix the build"));
+});
+
+test("search finds an unnamed tab by its label", async () => {
+  const lead = { program: CLAUDE, title: "✳ Herdr-space-folders support" };
+  addSpace("s1", "alpha", { tabs: [["main"], ["x", "idle", { named: false, lead }]] });
+  const { finder, cx } = await open();
+  search(finder, cx, "space-folders");
+  assert.deepEqual(labels(finder), ["Herdr-space-folders support"]);
+});
+
+test("search does not match an unnamed tab by its position", async () => {
+  addSpace("s1", "alpha", { tabs: [["main"], ["x", null, { named: false, lead: { program: ZSH, title: "" } }]] });
+  const { finder, cx } = await open();
+  search(finder, cx, "2");
+  assert.deepEqual(labels(finder), []);
+});
+
+test("search still matches a given name under a live title", async () => {
+  addSpace("s1", "alpha", { tabs: [["Claude Code", null, { lead: { program: CLAUDE, title: "Fix the build" } }]] });
+  const { finder, cx } = await open();
+  search(finder, cx, "claude");
+  assert.deepEqual(labels(finder), ["Fix the build"]);
+  assert.ok(renderTexts(finder).includes("Fix the build"));
+});
+
+test("a program-name label keeps the agent names on the right", async () => {
+  addSpace("s1", "alpha", { tabs: [["x", "idle", { named: false, lead: { program: CLAUDE, title: "" } }]] });
+  const { finder } = await open();
+  assert.deepEqual(labels(finder), ["Claude Code"]);
+  assert.equal(renderTexts(finder).filter((t) => t === "Claude Code").length, 2);
+});
