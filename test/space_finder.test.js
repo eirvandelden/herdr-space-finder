@@ -399,7 +399,7 @@ test("chip counts stay the same with a query and a filter", async () => {
   }
 });
 
-/** The tab names a query shows, in row order. */
+/** The tab labels a query shows, in row order. */
 function found(finder, cx, query) {
   search(finder, cx, query);
   return labels(finder);
