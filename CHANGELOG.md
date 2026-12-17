@@ -4,6 +4,13 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.4.0 - 2026-12-17
+
+### Added
+
+- Find a tab by terminal id. A query such as `t117`, `t11` or `vps/t5` ranks the tab that holds that terminal first, and Enter focuses that terminal. A tab holds its pane terminals and the live sub-agents under them.
+- Every tab row lists its terminal ids after the agent names. The ids the query matches show bright.
+
 ## 0.3.0 - 2026-12-10
 
 ### Changed

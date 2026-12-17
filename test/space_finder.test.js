@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { addSpace, open, reset, selected, tabNames, headers } from "./helpers.js";
+import { addSpace, addSubAgent, open, reset, selected, tabNames, headers } from "./helpers.js";
 
 beforeEach(reset);
 
@@ -31,7 +31,7 @@ test("opens on all with the cursor on the current tab when nothing is blocked", 
 });
 
 import { press, key, fakeCx, fixture, calls, renderTexts, gitAnswer, cached, placeKey, shape } from "./helpers.js";
-import SpaceFinder from "../mods/space-finder/main.js";
+import SpaceFinder, { score } from "../mods/space-finder/main.js";
 
 function statuses() {
   addSpace("s1", "alpha", { tabs: [["a-blocked", "blocked"], ["a-done", "done"], ["a-idle", "idle"]] });
@@ -212,6 +212,7 @@ test("enter goes to the tab", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "enter");
   assert.deepEqual(calls.run.at(-1), ["tab.select", { id: "s1-t1" }]);
+  assert.ok(!calls.run.some(([name]) => name === "pane.focus"));
   assert.deepEqual(calls.closeOverlay, ["overlay-1"]);
 });
 
@@ -396,4 +397,134 @@ test("chip counts stay the same with a query and a filter", async () => {
     press(finder, cx, letter);
     assert.deepEqual(finder.rows().counts, blocked, letter);
   }
+});
+
+/** The tab names a query shows, in row order. */
+function found(finder, cx, query) {
+  search(finder, cx, query);
+  return tabNames(finder);
+}
+
+function idSpaces() {
+  addSpace("s1", "alpha", { tabs: [["t117-notes"], ["build", null, { terminals: ["t117"] }]] });
+  addSpace("s2", "beta", { tabs: [["eleven-y", null, { terminals: ["t11y"] }], ["eleven", null, { terminals: ["t11"] }], ["other"]] });
+}
+
+test("typing a terminal id puts its tab above fuzzy matches", async () => {
+  idSpaces();
+  const { finder, cx } = await open();
+  assert.ok(score("t117", "alpha t117-notes") > 0);
+  assert.deepEqual(found(finder, cx, "t117"), ["build", "t117-notes"]);
+});
+
+test("a terminal id prefix lists its tabs, the exact id first", async () => {
+  addSpace("s1", "alpha", { tabs: [["a", null, { terminals: ["t117"] }], ["b", null, { terminals: ["t11y"] }], ["c", null, { terminals: ["t11"] }], ["t11-x"]] });
+  const { finder, cx } = await open();
+  assert.deepEqual(found(finder, cx, "t11"), ["c", "a", "b", "t11-x"]);
+});
+
+test("a query without t and a digit never matches a terminal id", async () => {
+  addSpace("s1", "alpha", { tabs: [["tests"], ["tab", null, { terminals: ["t117"] }], ["plain"]] });
+  const { finder, cx } = await open();
+  assert.deepEqual(found(finder, cx, "te"), ["tests"]);
+  assert.deepEqual(found(finder, cx, "t").sort(), ["tab", "tests"]);
+  assert.ok(finder.rows().filter((r) => r.kind === "ctx").every((r) => r.hits.length === 0));
+});
+
+test("t5 does not match a tab through its terminal ids as a subsequence", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", null, { terminals: ["t117", "t25"] }]] });
+  const { finder, cx } = await open();
+  assert.deepEqual(found(finder, cx, "t5"), []);
+});
+
+test("a sub-agent id finds the tab of its parent pane", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", null, { terminals: ["t117"] }], ["other"]] });
+  addSubAgent("t2a3", "t117");
+  const { finder, cx } = await open();
+  assert.deepEqual(found(finder, cx, "t2a3"), ["build"]);
+});
+
+test("matches reads the terminal list once", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", null, { terminals: ["t117"] }]] });
+  addSubAgent("t2a3", "t117");
+  const { finder } = await open();
+  const list = fixture.terminals;
+  let reads = 0;
+  Object.defineProperty(fixture, "terminals", { configurable: true, enumerable: true, get: () => (reads++, list) });
+  try {
+    finder.matches("t117");
+  } finally {
+    Object.defineProperty(fixture, "terminals", { value: list, writable: true, configurable: true, enumerable: true });
+  }
+  assert.equal(reads, 1);
+});
+
+test("a remote terminal id matches with and without its machine", async () => {
+  addSpace("s1", "alpha", { tabs: [["local", null, { terminals: ["t51"] }]] });
+  addSpace("s2", "remote", { machine: "vps", tabs: [["far", null, { terminals: ["vps/t51"] }]] });
+  const { finder, cx } = await open();
+  assert.deepEqual(found(finder, cx, "t51").sort(), ["far", "local"]);
+  assert.deepEqual(found(finder, cx, "vps/t51"), ["far"]);
+  assert.deepEqual(found(finder, cx, "vps/t5"), ["far"]);
+});
+
+test("enter on a terminal id match focuses that terminal", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", null, { terminals: ["t116", "t117"] }]] });
+  addSubAgent("t2a3", "t117");
+  const { finder, cx } = await open();
+  search(finder, cx, "t117");
+  press(finder, cx, "enter");
+  assert.deepEqual(calls.run.slice(-2), [["tab.select", { id: "s1-t1" }], ["pane.focus", { pane: "p-t117" }]]);
+  calls.run = [];
+  search(finder, cx, "t2a3");
+  press(finder, cx, "enter");
+  assert.deepEqual(calls.run.at(-1), ["pane.focus", { pane: "p-t117" }]);
+});
+
+test("enter on a fuzzy-only row selects the tab with no terminal focus", async () => {
+  addSpace("s1", "alpha", { tabs: [["t117-notes"]] });
+  const { finder, cx } = await open();
+  search(finder, cx, "t117");
+  press(finder, cx, "enter");
+  assert.deepEqual(calls.run, [["tab.select", { id: "s1-t1" }]]);
+});
+
+test("a tab row shows its terminal ids and brightens the matched ones", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", "idle", { terminals: ["t117"] }]] });
+  addSubAgent("t2a3", "t117");
+  const { finder, cx } = await open();
+  assert.ok(renderTexts(finder).join("|").includes("t117| · |t2a3"));
+  search(finder, cx, "t117");
+  const colors = {};
+  const walk = (n) => {
+    if (!n || typeof n !== "object" || !n.$children) return;
+    const color = n.$calls.find(([name]) => name === "text_color")?.[1][0];
+    for (const c of n.$children) if (typeof c === "string" && /^t\d/.test(c)) colors[c] = color;
+    n.$children.forEach(walk);
+  };
+  walk(finder.render());
+  assert.equal(colors.t117, "#foreground");
+  assert.equal(colors.t2a3, "#dim");
+});
+
+test("a terminal id match outside the filter shows below the divider", async () => {
+  addSpace("s1", "alpha", { tabs: [["fix", "blocked"], ["build", "idle", { terminals: ["t117"] }]] });
+  const { finder, cx } = await open();
+  assert.equal(finder.filter, "blocked");
+  search(finder, cx, "t117");
+  assert.deepEqual(layout(finder), ["divider:1", "head:alpha", "ctx:build"]);
+  assert.equal(finder.rows().counts.idle, 1);
+  assert.equal(finder.rows().counts.all, 1);
+});
+
+test("a terminal id in a worktree space ranks its whole tree first", async () => {
+  addSpace("s1", "dotfiles", { tabs: [["main"]] });
+  addSpace("s2", "journal", { tabs: [["t117-notes"]] });
+  addSpace("s3", "dotfiles-wt", { tabs: [["feature", null, { terminals: ["t117"] }]], cwd: "/work/dotfiles-wt" });
+  gitAnswer({ cwd: "/work/dotfiles" });
+  gitAnswer({ cwd: "/work/journal" });
+  gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/dotfiles/.git" });
+  const { finder, cx } = await open();
+  search(finder, cx, "t117");
+  assert.deepEqual(layout(finder), ["head:dotfiles", "head:dotfiles-wt", "ctx:feature", "head:journal", "ctx:t117-notes"]);
 });
