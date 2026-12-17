@@ -17,7 +17,7 @@ Rows in the list, in this order:
 
 - A space head, 29px: horizontal padding 10px, 10px above and 3px below, gap 8px, 11px semibold in `dim`. It holds an 18px avatar, rounded 5, 10.5px bold white text, filled with the space color, then the space name. The avatar shows the name's leading emoji, else its first letter in upper case, else `?`. A head is at half opacity when none of its main checkout's tabs show under the filter (only worktree spaces below it do).
 - A worktree space head sits under its main checkout's tabs, indented 18px, with a tree glyph before the avatar: `├─` for each worktree space except the last that shows, `└─` for the last. Its tab rows are indented 18px too.
-- A tab row, 32px: side margin 4px, horizontal padding 10px, gap 10px, rounded 7. It shows a status glyph in a 12px-wide cell (the spinner is 12px; the other glyphs use the 13px window text), the tab name (truncated, `foreground`, semibold when it is the current tab of the active space), then on the right: "needs you" (11px, `blocked` color) for a blocked tab, "finished" (11px, `done` color) for a done tab, and the agent program names joined with ` · ` (11px, `dim`), followed by two spaces and `+N` when those agents have N live descendant terminals. A program without a name reads `agent`. The cursor row and the row under the pointer have a `hover` background.
+- A tab row, 32px: side margin 4px, horizontal padding 10px, gap 10px, rounded 7. It shows a status glyph in a 12px-wide cell (the spinner is 12px; the other glyphs use the 13px window text), the tab name (truncated, `foreground`, semibold when it is the current tab of the active space), then on the right: "needs you" (11px, `blocked` color) for a blocked tab, "finished" (11px, `done` color) for a done tab, and the agent program names joined with ` · ` (11px, `dim`), followed by two spaces and `+N` when those agents have N live descendant terminals. A program without a name reads `agent`. After the agent names comes the id label (11px, does not shrink, so the tab name truncates first): every terminal id of the tab, in `dim`, joined with ` · `. The ids the query matches are `foreground` instead. A tab's ids are its pane terminals in pane order, then the live sub-agents below them. The cursor row and the row under the pointer have a `hover` background.
 - The earlier fold, 35px, after the busy trees: a 1px top border in `border`, 6px top margin, padding 10px by 6px, 12px `dim`. Its text is `earlier: N quiet space(s) ▾`, with `▴` while open. N counts the spaces with a tab that shows. The cursor row and the row under the pointer turn `foreground` on `hover`.
 - The divider, 35px, after the filter group, only when a query is set and the filter is not `all`: the same box as the earlier fold (a 1px top border in `border`, 6px top margin, padding 10px by 6px, 12px `dim`), with the text `in other filters: N`. N counts the tabs below it. Below it, the other-filter group: the matching tabs outside the filter, as space heads and tab rows. The divider cannot be clicked and the cursor never rests on it.
 - A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, horizontal padding 14px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set and no tab matches. When only the other-filter group has matches, there is no such line: the divider comes first.
@@ -46,7 +46,7 @@ Keys in filter mode:
 - `b` `d` `w` `i` `a` set the filter and put the cursor on the first tab row.
 - `/` enters search mode and focuses the search field.
 - Up and Down move the cursor and wrap around at both ends. They work in both modes.
-- Enter goes to the cursor row.
+- Enter goes to the cursor row. On a row that an id match found, it selects the tab, then focuses the matched terminal.
 - Esc closes the finder.
 - ctrl-d closes the tab under the cursor and the finder. It works only on a tab row; on any other row it passes through unhandled. Every other ctrl key passes through unhandled, to Herdr's own bindings. With the alt or platform modifier, the filter letters, `/` and Enter pass through unhandled; Esc, Up and Down still work.
 
@@ -59,9 +59,12 @@ Keys in search mode:
 - Esc returns to filter mode and keeps the query. A second Esc closes the finder.
 - Each change to the query puts the cursor on the first tab row.
 
-Clicks: a tab row goes to its tab. A chip sets the filter and puts the cursor on the first tab row. The earlier row opens or closes the fold and keeps the cursor on it. "new tab" opens a tab. "new space" opens a space, "new space on <machine>" one on that machine. The Esc button closes the finder. Going to a row closes the finder first.
+Clicks: a tab row goes to its tab, and to the matched terminal when an id match found the row. A chip sets the filter and puts the cursor on the first tab row. The earlier row opens or closes the fold and keeps the cursor on it. "new tab" opens a tab. "new space" opens a space, "new space on <machine>" one on that machine. The Esc button closes the finder. Going to a row closes the finder first.
 
 Search and order:
+
+- Id match: a query whose part after any `machine/` is `t`, a digit, then letters and digits (`t117`, `t11`, `vps/t5`) also matches terminal ids. It matches when it is a prefix of a terminal id, compared case-insensitively. A query without `/` also matches the part of a remote id after its `/`, so `t51` finds `vps/t51`. An exact id ranks above a prefix, and both rank above every fuzzy match in the same group. Ids never join the fuzzy text. A tree still ranks as one unit. An id match follows the same filter rules as a fuzzy match, so it can show below the divider.
+- The best matched terminal is the exact one before a prefix one, then a pane terminal before a sub-agent, then in pane order. A sub-agent has no pane, so Enter focuses the nearest ancestor that has one.
 
 - The query is a fuzzy, case-insensitive subsequence match over the space name, the tab name and the agent program names. A consecutive match and a match at a word start (at the start of the text, or after whitespace, `-`, `_`, `.`, `/` or `:`) score higher, and a gap costs points.
 - A chip count counts the tabs that match the query, before the filter. A tab without a status counts only under `all`.
@@ -74,8 +77,8 @@ Search and order:
 ## Built from
 
 - One file, `mods/space-finder/main.js`, and `mods/space-finder/mod.json`: `{ "place": "none", "title": "Space finder", "cloned_from": { "name": "picker", "version": "0.1.15" }, "overlay": { "kind": "window", "width": 640 } }`.
-- Imports: `View`, `div`, `svg` from `gpui-kit`; `v_flex`, `h_flex`, `InputState`, `Input` from `gpui-base`; `agents`, `spaces`, `terminals`, `panes`, `exec`, `run`, `hc`, `theme`, `settings`, `props`, `closeOverlay`, `shared`, `setShared` from `herdr`. It imports nothing else.
-- Commands it runs with `run`: `tab.select` with `{ id }`, `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
+- Imports: `View`, `div`, `svg` from `gpui-kit`; `v_flex`, `h_flex`, `InputState`, `Input` from `gpui-base`; `agents`, `spaces`, `terminals` (`address`, `parent`, `state`: the sub-agent walk), `panes` (`pane`, `terminal`, `tab`), `exec`, `run`, `hc`, `theme`, `settings`, `props`, `closeOverlay`, `shared`, `setShared` from `herdr`. It imports nothing else.
+- Commands it runs with `run`: `tab.select` with `{ id }`, `pane.focus` with `{ pane }` (the pane id, never the terminal: a terminal id prefers the first visible layout block, which may sit in another tab), `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
 - Programs it runs, with `exec`: `git rev-parse --path-format=absolute --show-toplevel --git-common-dir`, once for each distinct place (the machine plus the working folder of the first pane in the space that has one, else the space's folder), in that folder, on that machine, with a 5000 ms timeout. There is one queue for each machine and one call at a time in a queue. With `hc`: `hc machine ls --json`, to list the connected machines that are not temporary.
 - Shared keys: `space.colors` (space id to a color name or `#rrggbb`; other mods read it too) and `space-finder.git` (the git answers, by place).
 - Space colors: a space with no stored color gets the color of `ansi6`, `ansi3`, `ansi4`, `ansi5`, `ansi2`, `ansi1` that the fewest spaces use (the first in that order on a tie), once, and the finder stores it. The `~` space gets none.
@@ -119,3 +122,4 @@ What a fresh build gets wrong:
 - A worktree space shows under its main checkout with `└─` once git has answered for both.
 - ctrl-d closes the tab under the cursor.
 - Enter goes to the tab under the cursor.
+- Typing `t117` (a terminal id that exists) puts its tab first and Enter puts the keyboard in that terminal. Every tab row lists its terminal ids.
