@@ -12,5 +12,6 @@
 - **Place** — a space's machine plus its working folder (its first pane's folder, else the space's folder); the key of a git answer.
 - **Query** — the fuzzy text typed in search mode, which stays applied after Esc. Avoid: filter.
 - **Search mode** — the key mode in which keys type into the query input.
+- **Terminal id** — a terminal's herdr address, bare on this computer (`t117`) and with a machine prefix on another (`vps/t51`). Avoid: terminal name, pane id.
 - **Tree** — one main checkout and the worktree spaces of the same repository on the same machine, ranked as one unit within a group.
 - **Worktree space** — a space whose git common dir differs from `<toplevel>/.git`.
