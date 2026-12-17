@@ -1,7 +1,8 @@
 // Space finder: go to a tab by status filter or fuzzy search. Cloned from Herdr's picker mod
 // (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
-// search, worktree spaces nested under their main checkout, terminal ids, and the folders of
-// the space-folders mod (headers, folder names in search, folder colors; read once at open).
+// search, worktree spaces nested under their main checkout, terminal ids, the folders of the
+// space-folders mod (headers, folder names in search, folder colors; read once at open), and tab
+// labels as the tab bar shows them.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
 // every match shows, those outside the filter below a divider. Esc leaves it (the query
@@ -117,7 +118,7 @@ export function folderOf(s, { list, of }, ps) {
 /** @typedef {import("herdr").PaneInfo} PaneInfo */
 /** @typedef {{ address: string, pane: string }} TabTerminal
  *  address: the terminal id; pane: the pane id of the terminal itself, or for a sub-agent of its nearest ancestor with a pane */
-/** @typedef {{ w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, s: number, group: Group,
+/** @typedef {{ w: SpaceInfo, ctx: TabInfo, label: string, mine: AgentInfo[], team: number, s: number, group: Group,
  *   terms: TabTerminal[], hits: string[], focus: string|null }} Match  hits: matched ids; focus: pane id of the best hit */
 /** @typedef {{ id: string, name: string, color: string|null, icon?: string, path?: string, match?: string, folded?: boolean }} Folder */
 /** @typedef {{ list: Folder[], of: Record<string, string>, at?: number }} MachineFolders  of: local space id → folder id, "" = none */
@@ -128,7 +129,7 @@ export function folderOf(s, { list, of }, ps) {
 /** @typedef {{ folder: Folder|null, machine: string|null, trees: Tree[] }} Block  folder null: that machine's trees in no folder */
 /** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean, folder: boolean, color: string|null }
  *   | { kind: "folder", f: Folder, machine: string|null }
- *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number,
+ *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, label: string, mine: AgentInfo[], team: number, depth: 0|1, s: number,
  *       terms: TabTerminal[], hits: string[], focus: string|null, folder: boolean }
  *   | { kind: "earlier", count: number } | { kind: "divider", count: number } | { kind: "none", filter: Filter, query: string }
  *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
@@ -158,7 +159,7 @@ function place(s, ps) {
 const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
 
 /** Case-insensitive subsequence match, best alignment. A consecutive match and a word-start match score more; a gap costs.
- * @param {string} query @param {string} text  space name + tab name + agent program names
+ * @param {string} query @param {string} text  space name + tab label + agent program names
  * @returns {number|null} null when query is no subsequence of text; 0 for an empty query */
 export function score(query, text) {
   const q = [...query.toLowerCase()];
@@ -180,6 +181,37 @@ export function score(query, text) {
   }
   const best = Math.max(...prev.map((v) => v ?? -Infinity));
   return best === -Infinity ? null : Math.max(1, best);
+}
+
+// The next two functions follow Herdr's tabs mod (~/.config/herdr-app/mods/tabs/main.js, lines 14-28;
+// Apache-2.0, see LICENSE-APACHE): the finder shows the text the tab bar shows.
+
+// Same as the agents mod: drops a status glyph, keeps a leading bracket or quote.
+const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+
+/** The tab bar's label for a tab. A tab Herdr named (unnamed, or after its program) follows its agent's live
+ * title; a name the person gave stays.
+ * @param {TabInfo} tab @param {PaneInfo|undefined} lead @returns {string} */
+export function tabLabel(tab, lead) {
+  const prog = lead?.program?.name;
+  const base = tab.named ? tab.name : prog ?? "Terminal";
+  if (!lead?.program?.agent) return base;
+  const live = clean(lead.title);
+  // clean() would strip a path's leading ~ or /: test the title with only its status glyph gone.
+  const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
+  return (tab.name === prog || !tab.named) && telling ? live : base;
+}
+
+/** Each tab's lead pane: its first pane whose program is an agent, else its first pane. One pass in pane order.
+ * @param {PaneInfo[]} panes @returns {Map<string, PaneInfo>} keyed by tab id; a tab with no pane has no entry */
+export function leadsByTab(panes) {
+  const leads = new Map();
+  for (const p of panes) {
+    const kept = leads.get(p.tab);
+    if (!kept || (!kept.program?.agent && p.program?.agent)) leads.set(p.tab, p);
+  }
+  return leads;
 }
 
 /** Every tab's terminals: pane terminals in pane order, then live sub-agents in parent-walk order.
@@ -385,6 +417,7 @@ export default class SpaceFinder extends View {
     };
     const ps = panes();
     const byTab = terminalsByTab(ps, ts);
+    const leads = leadsByTab(ps);
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
     const base = spaces().map((w, index) => ({ w, index, g: this.git[where(w, ps)] ?? null }));
     const folderAt = treeFolders(base, this.folders, ps);
@@ -394,7 +427,8 @@ export default class SpaceFinder extends View {
       const ctxs = [];
       for (const ctx of w.tabs) {
         const mine = all.filter((a) => a.tab === ctx.id);
-        const fuzzy = score(q, [...(folder ? [folder.name] : []), w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
+        const label = tabLabel(ctx, leads.get(ctx.id));
+        const fuzzy = score(q, [...(folder ? [folder.name] : []), w.name, label, ...(ctx.named ? [ctx.name] : []), ...mine.map((a) => a.program?.name ?? "")].join(" "));
         const terms = byTab.get(ctx.id) ?? [];
         const scored = terms.map((term) => ({ term, id: idMatch(q, term.address) })).filter((x) => x.id !== null);
         if (fuzzy === null && !scored.length) continue;
@@ -404,7 +438,7 @@ export default class SpaceFinder extends View {
         counts.all++;
         if (ctx.status) counts[ctx.status]++;
         const group = groupOf(this.filter, q, ctx.status);
-        if (group) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s, group, terms, hits, focus: best?.term.pane ?? null });
+        if (group) ctxs.push({ w, ctx, label, mine, team: teamOf(mine.map((a) => a.address)), s, group, terms, hits, focus: best?.term.pane ?? null });
       }
       if (q) ctxs.sort((a, b) => b.s - a.s);
       return { ...p, folder, ctxs };
@@ -562,7 +596,7 @@ export default class SpaceFinder extends View {
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
   }
 
-  /** A tab's terminal ids, dim; the ids the query matches, bright. Does not shrink, so the tab name truncates first.
+  /** A tab's terminal ids, dim; the ids the query matches, bright. Does not shrink, so the tab label truncates first.
    *  @param {any} t theme @param {Row} r a "ctx" row */
   idLabel(t, r) {
     const parts = r.terms.flatMap(({ address }, i) => [
@@ -708,7 +742,7 @@ export default class SpaceFinder extends View {
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => this.go(r, cx))
         .child(this.glyph(t, r.ctx.status))
-        .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.ctx.name))
+        .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.label))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))
         .child(div().text_size(11).text_color(t.dim).child(who + (r.team ? `  +${r.team}` : "")))

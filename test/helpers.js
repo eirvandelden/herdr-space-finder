@@ -118,7 +118,7 @@ export function press(finder, cx, name, extra) {
 export const selected = (finder) => pickable(finder.rows())[finder.at];
 
 /** Tab names shown, in order. */
-export const tabNames = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.ctx.name);
+export const tabNames = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
 
 /** Space names shown as headers, in order. */
 export const headers = (finder) => finder.rows().filter((r) => r.kind === "head").map((r) => r.w.name);
@@ -157,5 +157,5 @@ export const shape = (finder) =>
     .filter((r) => r.kind === "head" || r.kind === "ctx" || r.kind === "folder")
     .map((r) => {
       if (r.kind === "folder") return `F:${r.f.name}${r.machine ? ` · ${r.machine}` : ""}`;
-      return r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.ctx.name}`;
+      return r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.label}`;
     });
