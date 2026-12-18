@@ -29,8 +29,8 @@ export class Version {
    */
   bump(level) {
     const [major, minor, patch] = this.#parts;
-    if (level.toString() === "major") return new Version(major + 1, 0, 0);
-    if (level.toString() === "minor") return new Version(major, minor + 1, 0);
+    if (level.isMajor()) return new Version(major + 1, 0, 0);
+    if (level.isMinor()) return new Version(major, minor + 1, 0);
     return new Version(major, minor, patch + 1);
   }
 

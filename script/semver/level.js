@@ -35,6 +35,11 @@ export class Level {
   }
 
   /** @returns {boolean} */
+  isMinor() {
+    return this.#name === "minor";
+  }
+
+  /** @returns {boolean} */
   isMajor() {
     return this.#name === "major";
   }
