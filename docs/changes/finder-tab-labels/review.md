@@ -20,3 +20,9 @@ Checked: `npm test` 104/104 green, `npm run lint` clean, `herdr-app check mods/s
 Checked: `npm test` 104/104 green, `npm run lint` clean, `herdr-app check mods/space-finder` passed. The Round 2 nit holds: the `found()` comment in `test/space_finder.test.js` says "tab labels" (fc342ba changes that line alone). `clean` and `tabLabel` still diff against `~/.config/herdr-app/mods/tabs/main.js` lines 14-28 with only `export`, the function name and the comments changed. No new code use of the Avoid word "tab name"; RECIPE's search line uses it for `TabInfo.name`, as the glossary defines. Bugs, Security, Compliance and Design passes found no finding.
 
 No finding.
+
+## Round 4 — 2026-12-18T09:22Z — 9b84a5e
+
+Checked: `npm test` 155/155 green, `npm run lint` clean, `herdr-app check mods/space-finder` passed. The branch is rebased on `origin/main` 0.5.0 (space folders); 9b84a5e moves the folder tests from `tabNames` to `labels`, and no `tabNames` use remains. `matches()` keeps main's folder name in the fuzzy text, then the tab label, then the tab name only when `named`. `clean` and `tabLabel` still diff against `~/.config/herdr-app/mods/tabs/main.js` lines 14-28 with only `export`, the function name and the comments changed; `leadsByTab` follows the lead rule at line 105. Every Proof test exists. Bugs, Security, Compliance and Design passes found no Important finding.
+
+- [ ] Nit: The delivery account is stale after the rebase: it says "Release 0.4.1" and "104 tests, 104 pass", but the branch releases 0.5.1 (`CHANGELOG.md`, `package.json`) and the suite now runs 155 tests. The plan's 0.4.1 also no longer holds; the bump to 0.5.1 follows main's 0.5.0 and is correct. Update the account before it becomes the pull request body. — `docs/changes/finder-tab-labels/deliver.md:10` → fixed (docs: delivery account for finder-tab-labels after the rebase)
