@@ -6,6 +6,8 @@
 - **Filter** — the status one key sets: `all`, `blocked`, `done`, `working` or `idle`, matched against a tab's status. Avoid: search, query.
 - **Filter group** — the tabs that match the query and the filter; they show first.
 - **Filter mode** — the key mode the finder opens in, in which a plain letter sets the filter.
+- **Folder** — a named set of spaces on one machine, kept by the space-folders mod; not a space's working folder, which is a path. Avoid: group.
+- **Folder header** — the row that names a folder above its trees, with `· <machine>` for a folder on another machine; the cursor cannot rest on it.
 - **Git answer** — `{ repo, linked }` for a place, or `null` when git says the place is no repository.
 - **Main checkout** — a space whose git common dir is `<toplevel>/.git`.
 - **Other-filter group** — the tabs that match the query but not the filter, shown below the divider only when a query is set and the filter is not `all`.
