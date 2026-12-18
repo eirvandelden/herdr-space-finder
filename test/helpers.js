@@ -137,6 +137,17 @@ export const cached = (cwd, common, machine = null) => ({
   [placeKey(cwd, machine)]: { repo: JSON.stringify([machine, common]), linked: common !== `${cwd}/.git` },
 });
 
-/** Head rows as "<depth>:<name>", for reading a tree at a glance. */
+/** Replaces shared `space-folders` with a new object that holds one more machine entry (null: this computer). */
+export function addFolders(machine, list, of = {}) {
+  fixture.shared["space-folders"] = { ...(fixture.shared["space-folders"] ?? {}), [machine ?? ""]: { list, of, at: 1 } };
+}
+
+/** Head rows as "<depth>:<name>", folder rows as "F:<label>", for reading a tree at a glance. */
 export const shape = (finder) =>
-  finder.rows().filter((r) => r.kind === "head" || r.kind === "ctx").map((r) => (r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.ctx.name}`));
+  finder
+    .rows()
+    .filter((r) => r.kind === "head" || r.kind === "ctx" || r.kind === "folder")
+    .map((r) => {
+      if (r.kind === "folder") return `F:${r.f.name}${r.machine ? ` · ${r.machine}` : ""}`;
+      return r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.ctx.name}`;
+    });
