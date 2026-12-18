@@ -76,7 +76,7 @@ Examples use this computer's folders Work (color `ansi3`, rule `caren, ons-clien
 22. Folded folder: a folder folded in the sidebar shows its tabs in the finder.
 23. No space-folders: with shared `space-folders` absent, the rows are the same as today, and every existing test passes unchanged.
 24. Frozen at open: a change to shared `space-folders` while the finder is open moves no row. The next open shows it.
-25. Broken data: a machine entry without `of` or without `list` puts its spaces in no folder; the finder does not fail.
+25. Broken data: a machine entry without `of` still places its spaces by the `match` rules; an entry without `list` puts its spaces in no folder; the finder does not fail.
 
 ## Decisions
 
@@ -361,7 +361,7 @@ S is spaces, M main checkouts, F folders on the machines in use, R rules per fol
 - 22 Folded folder → `test/space_finder_folders.test.js` `a folder folded in the sidebar shows its tabs`
 - 23 No space-folders → `npm test` (every existing test unchanged); `test/space_finder_folders.test.js` `without folder data the rows are today's`
 - 24 Frozen at open → `test/space_finder_folders.test.js` `folder data changed while open moves no row` (written with `setShared` and a new value)
-- 25 Broken data → `test/folder_of.test.js` `an entry without of or list gives no folder`
+- 25 Broken data → `test/folder_of.test.js` `an entry without of uses the rules, one without list gives no folder`
 - Invariant: every member of a tree has its main checkout's folder, enforced by `mainOf` → `test/tree_folders.test.js` `a worktree space takes its main checkout's folder`
 - Invariant: `main.js` imports only the three host modules, enforced by `test/single_file.test.js` → `test/single_file.test.js` (existing)
 - Mod loads → check: `herdr-app check mods/space-finder`

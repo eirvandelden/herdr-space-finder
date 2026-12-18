@@ -55,7 +55,7 @@ test("the first folder wins a tie", () => {
   assert.equal(folderOf(space("s1", "/work/caren"), d, []), "a");
 });
 
-test("an entry without of or list gives no folder", () => {
+test("an entry without of uses the rules, one without list gives no folder", () => {
   const found = [{ w: space("s1", "/work/caren"), g: null }];
   for (const entry of [{}, { list: [f("w", "caren")] }, { of: { s1: "w" } }]) {
     const [folder] = [...treeFolders(found, { "": entry }, []).values()];
