@@ -84,23 +84,26 @@ test("a worktree nests under its checkout inside the folder", async () => {
 
 test("the cursor rests on the best match in no folder", async () => {
   basic();
+  addSpace("s5", "caren-2", { tabs: [["j-o-u-r-n", "working"]] });
+  addFolders(null, [WORK, SETUP], { s5: "fw" });
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "journ";
   finder.at = finder.home();
-  assert.equal(shape(finder)[0], "0:journal");
+  assert.deepEqual(shape(finder), ["0:journal", "  shell", "F:Work", "0:caren-2", "  j-o-u-r-n"]);
   assert.equal(selected(finder).w.name, "journal");
 });
 
 test("a terminal id query puts its tab first under its folder", async () => {
   addSpace("s1", "journal", { tabs: [["shell", "working", { terminals: ["t5"] }]] });
-  addSpace("s2", "caren", { tabs: [["app", "working", { terminals: ["t117"] }]] });
-  addFolders(null, [WORK]);
+  addSpace("s2", "dotfiles", { tabs: [["t117-notes", "working"]] });
+  addSpace("s3", "caren", { tabs: [["app", "working", { terminals: ["t117"] }]] });
+  addFolders(null, [SETUP, WORK]);
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "t117";
   finder.at = finder.home();
-  assert.deepEqual(shape(finder).slice(0, 3), ["F:Work", "0:caren", "  app"]);
+  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  app", "F:MySetup", "0:dotfiles", "  t117-notes"]);
   assert.equal(selected(finder).ctx.name, "app");
 });
 
@@ -179,6 +182,14 @@ test("a worktree in a colored folder shows the folder color", async () => {
   addFolders(null, [WORK, SETUP]);
   const { finder } = await open();
   assert.equal(colorOf(finder, "dotfiles-wt"), "ansi3");
+});
+
+test("the ~ space in a colored folder shows the folder color, as the sidebar does", async () => {
+  addSpace("s1", "~", { folder: "/Users/e", tabs: [["shell", "working"]] });
+  addFolders(null, [WORK], { s1: "fw" });
+  const { finder } = await open();
+  const avatar = findAvatar(finder, "~");
+  assert.deepEqual(avatar.$calls.find(([n]) => n === "bg")[1], ["#e3814f"]);
 });
 
 function findAvatar(finder, name) {
