@@ -1,6 +1,7 @@
 // Space finder: go to a tab by status filter or fuzzy search. Cloned from Herdr's picker mod
 // (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
-// search, worktree spaces nested under their main checkout, terminal ids.
+// search, worktree spaces nested under their main checkout, terminal ids, and the folders of
+// the space-folders mod (headers, folder names in search, folder colors; read once at open).
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
 // every match shows, those outside the filter below a divider. Esc leaves it (the query
@@ -33,10 +34,12 @@ function spaceColors() {
   if (changed) setShared("space.colors", kept);
   return kept;
 }
+/** A color name or #rrggbb as a fill: #rrggbb as is, else MARK, else the theme color. spaceColor() uses it too.
+ * @param {any} t theme @param {string} color @returns {string} */
+const ink = (t, color) => (color.startsWith("#") ? color : (MARK[color] ?? t[color]));
 function spaceColor(t, p) {
   if (p.name === "~") return t.dim;
-  const c = spaceColors()[p.id] ?? PROJECT_COLORS[0];
-  return c.startsWith("#") ? c : (MARK[c] ?? t[c]);
+  return ink(t, spaceColors()[p.id] ?? PROJECT_COLORS[0]);
 }
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
@@ -47,6 +50,60 @@ function spaceAvatar(name) {
   return EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?");
 }
 
+// Folder rules copied from jankeesvw/herdr-space-folders, mods/space-folders/folders.js at commit
+// ef14c74 (MIT, Copyright (c) 2026 Jankees van Woezik, see LICENSE-SPACE-FOLDERS). Changes from the source:
+// all() is dropped; folders() takes the frozen copy as `all`, is not exported, and fills a missing list or
+// of; placeOf is the finder's own copy. Source order is kept; each run of left-out source lines is one comment.
+// … MOD, NEW_FOLDER, URGENT, FILLS, FILTER, HOSTS, hostOf, filterMachine, machineShown, agentShown, FILE omitted
+const key = (machine) => machine ?? "";
+const folders = (all, machine) => ({ list: [], of: {}, ...all[key(machine)] });
+export const localId = (s) => (s.machine ? s.id.slice(s.machine.length + 1) : s.id);
+
+// … ROW, STEP, indent omitted
+
+// Where a space is now: its first terminal's live folder, else where it was made.
+const placeOf = (s, ps) => {
+  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
+  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
+};
+
+// … readFolders, refreshFolders, saveFolders, homes, expand, newSpaceIn omitted
+
+// A rule of "Collect spaces from" takes a folder and everything in it. "~" is any home, "*" any
+// one folder name, and a rule starting with neither "/" nor "~" is a folder name at any depth.
+export function rule(pattern) {
+  const p = pattern.trim().replace(/\/+$/, "");
+  if (!p) return null;
+  const body = p.replace(/^~/, "\u0000").split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")
+    .replace("\u0000", "(?:/home/[^/]+|/Users/[^/]+|/root)");
+  return new RegExp(`${/^[/~]/.test(p) ? "^" : "(?:^|/)"}${body}(?:/|$)`);
+}
+
+// … collects omitted
+
+// How deep into the path a folder's rules reach: 0 when none match. A rule that takes
+// ~/code/client wins over one that takes ~/code; a bare "*" reaches least but still counts.
+const reach = (f, path) => !path ? 0 : Math.max(0, ...(f.match ?? "").split(",").map((p) => {
+  const m = rule(p)?.exec(path);
+  return m ? 1 + m.index + m[0].replace(/\/$/, "").length : 0;
+}));
+
+// The folder whose rules reach deepest; the first one on a tie.
+function deepest(list, score) {
+  let best = null, most = 0;
+  for (const f of list) { const n = score(f); if (n > most) { best = f; most = n; } }
+  return best?.id ?? null;
+}
+
+// Where a space goes: where it was dragged (or "" for out of every folder), else the folder whose
+// rules reach deepest into the folder it works in.
+export function folderOf(s, { list, of }, ps) {
+  const id = of[localId(s)];
+  if (id !== undefined) return list.some((f) => f.id === id) ? id : null;
+  return deepest(list, (f) => reach(f, placeOf(s, ps)));
+}
+
+// … machineFolder and every function after folderOf omitted
 
 /** @typedef {"all"|"blocked"|"done"|"working"|"idle"} Filter */
 /** @typedef {{ repo: string, linked: boolean } | null} GitAnswer  repo: JSON [machine, commonDir] */
@@ -62,11 +119,17 @@ function spaceAvatar(name) {
  *  address: the terminal id; pane: the pane id of the terminal itself, or for a sub-agent of its nearest ancestor with a pane */
 /** @typedef {{ w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, s: number, group: Group,
  *   terms: TabTerminal[], hits: string[], focus: string|null }} Match  hits: matched ids; focus: pane id of the best hit */
-/** @typedef {{ w: SpaceInfo, index: number, g: GitAnswer, ctxs: Match[] }} Found  one space with its matches */
+/** @typedef {{ id: string, name: string, color: string|null, icon?: string, path?: string, match?: string, folded?: boolean }} Folder */
+/** @typedef {{ list: Folder[], of: Record<string, string>, at?: number }} MachineFolders  of: local space id → folder id, "" = none */
+/** @typedef {Record<string, MachineFolders>} FolderData  key "" = this computer, else the machine name */
+/** @typedef {{ w: SpaceInfo, index: number, g: GitAnswer, folder: Folder|null, ctxs: Match[] }} Found  one space with its matches;
+ *   folder: the folder of the space's tree */
 /** @typedef {{ main: Found, kids: Found[], members: Found[], best: number, blocked: boolean, busy: boolean }} Tree */
-/** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean }
+/** @typedef {{ folder: Folder|null, machine: string|null, trees: Tree[] }} Block  folder null: that machine's trees in no folder */
+/** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean, folder: boolean, color: string|null }
+ *   | { kind: "folder", f: Folder, machine: string|null }
  *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, mine: AgentInfo[], team: number, depth: 0|1, s: number,
- *       terms: TabTerminal[], hits: string[], focus: string|null }
+ *       terms: TabTerminal[], hits: string[], focus: string|null, folder: boolean }
  *   | { kind: "earlier", count: number } | { kind: "divider", count: number } | { kind: "none", filter: Filter, query: string }
  *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
 
@@ -169,16 +232,38 @@ export function groupOf(filter, query, status) {
   return query ? "other" : null;
 }
 
+/** Each space's main checkout: for a worktree space, the first main checkout of its [machine, repo]; else the space itself.
+ * @template {{ g: GitAnswer }} T @param {T[]} found @returns {Map<T, T>} */
+export function mainOf(found) {
+  const mains = new Map();
+  for (const p of found) if (p.g && !p.g.linked && !mains.has(p.g.repo)) mains.set(p.g.repo, p);
+  return new Map(found.map((p) => [p, (p.g?.linked && mains.get(p.g.repo)) || p]));
+}
+
+/** Each space's folder, found once per main checkout in that space's own machine's folders. A worktree space takes its
+ *  main checkout's folder. The folder is the object from `all`, not a copy. With no data, every space maps to null.
+ * @template {{ w: SpaceInfo, g: GitAnswer }} T
+ * @param {T[]} found @param {FolderData} all @param {PaneInfo[]} ps @returns {Map<T, Folder|null>} */
+export function treeFolders(found, all, ps) {
+  const mains = mainOf(found);
+  const own = new Map();
+  for (const main of new Set(mains.values())) {
+    const data = folders(all, main.w.machine ?? null);
+    const id = folderOf(main.w, data, ps);
+    own.set(main, data.list.find((f) => f.id === id) ?? null);
+  }
+  return new Map(found.map((p) => [p, own.get(mains.get(p))]));
+}
+
 /** Nests each worktree space under the first main checkout of its [machine, repo]; both need a git answer.
  * Keeps only trees with a match. Sets best, blocked and busy. Does not order.
  * @param {Found[]} found @returns {Tree[]} */
 export function nest(found) {
-  const mains = new Map();
-  for (const p of found) if (p.g && !p.g.linked && !mains.has(p.g.repo)) mains.set(p.g.repo, p);
+  const mains = mainOf(found);
   const kids = new Map();
   for (const p of found) {
-    const main = p.g?.linked && mains.get(p.g.repo);
-    if (main) kids.set(main, [...(kids.get(main) ?? []), p]);
+    const main = mains.get(p);
+    if (main !== p) kids.set(main, [...(kids.get(main) ?? []), p]);
   }
   const nested = new Set([...kids.values()].flat());
   const best = (m) => Math.max(0, ...m.ctxs.map((c) => c.s));
@@ -205,11 +290,37 @@ export function order(trees, query) {
   return [...trees].sort((a, b) => byBlocked(a, b) || byIndex(a, b));
 }
 
+/** One group's ordered trees as blocks, in sidebar order: for this computer, then each other machine by name in
+ *  code-point order (`.sort()`, as the sidebar), that machine's folders in list order, then its no-folder block.
+ *  A tree joins the block whose folder is the same object as `tree.main.folder` (identity on the frozen copy, so equal
+ *  ids on two machines never merge); a tree in no folder joins its machine's no-folder block. Only blocks with a tree.
+ *  Trees keep their order inside a block. Sorting breaks every tie explicitly and never relies on sort stability:
+ *  with a query, best tree score first, then sidebar position; without, a block holding a blocked tree first,
+ *  then sidebar position.
+ * @param {Tree[]} trees ordered by order() @param {FolderData} all @param {string} query trimmed @returns {Block[]} */
+export function folderBlocks(trees, all, query) {
+  const machineOf = (t) => t.main.w.machine ?? null;
+  const names = [...new Set(trees.map(machineOf).filter((m) => m !== null))].sort();
+  const blocks = [null, ...names].flatMap((machine) => {
+    const mine = trees.filter((t) => machineOf(t) === machine);
+    return [...folders(all, machine).list, null].map((folder) => ({
+      folder, machine, trees: mine.filter((t) => (t.main.folder ?? null) === folder),
+    }));
+  });
+  const ranked = blocks.map((b, position) => ({ b, position })).filter(({ b }) => b.trees.length);
+  const best = ({ b }) => Math.max(...b.trees.map((t) => t.best));
+  const blocked = ({ b }) => b.trees.some((t) => t.blocked);
+  const byPosition = (x, y) => x.position - y.position;
+  if (query) ranked.sort((x, y) => best(y) - best(x) || byPosition(x, y));
+  else ranked.sort((x, y) => blocked(y) - blocked(x) || byPosition(x, y));
+  return ranked.map(({ b }) => b);
+}
+
 const tabCount = (trees) => trees.reduce((n, t) => n + t.members.reduce((m, f) => m + f.ctxs.length, 0), 0);
 
-/** @param {Row[]} rows @returns {Row[]} rows other than "head", "divider" and "none" */
+/** @param {Row[]} rows @returns {Row[]} rows other than "head", "folder", "divider" and "none" */
 export function pickable(rows) {
-  return rows.filter((r) => r.kind !== "head" && r.kind !== "divider" && r.kind !== "none");
+  return rows.filter((r) => !["head", "folder", "divider", "none"].includes(r.kind));
 }
 
 export default class SpaceFinder extends View {
@@ -221,6 +332,7 @@ export default class SpaceFinder extends View {
     this.filter = spaces().some((w) => w.tabs.some((c) => c.status === "blocked")) ? "blocked" : "all";
     this.query = "";
     this.git = { ...(shared(CACHE) ?? {}) };
+    this.folders = JSON.parse(JSON.stringify(shared("space-folders") ?? {}));
     this.input = InputState.new({ placeholder: "/ to search" });
     this.input.on("change", (_e, cx) => {
       this.query = this.input.value();
@@ -274,11 +386,15 @@ export default class SpaceFinder extends View {
     const ps = panes();
     const byTab = terminalsByTab(ps, ts);
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
-    const found = spaces().map((w, index) => {
+    const base = spaces().map((w, index) => ({ w, index, g: this.git[where(w, ps)] ?? null }));
+    const folderAt = treeFolders(base, this.folders, ps);
+    const found = base.map((p) => {
+      const { w } = p;
+      const folder = folderAt.get(p);
       const ctxs = [];
       for (const ctx of w.tabs) {
         const mine = all.filter((a) => a.tab === ctx.id);
-        const fuzzy = score(q, [w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
+        const fuzzy = score(q, [...(folder ? [folder.name] : []), w.name, ctx.name, ...mine.map((a) => a.program?.name ?? "")].join(" "));
         const terms = byTab.get(ctx.id) ?? [];
         const scored = terms.map((term) => ({ term, id: idMatch(q, term.address) })).filter((x) => x.id !== null);
         if (fuzzy === null && !scored.length) continue;
@@ -291,7 +407,7 @@ export default class SpaceFinder extends View {
         if (group) ctxs.push({ w, ctx, mine, team: teamOf(mine.map((a) => a.address)), s, group, terms, hits, focus: best?.term.pane ?? null });
       }
       if (q) ctxs.sort((a, b) => b.s - a.s);
-      return { w, index, g: this.git[where(w, ps)] ?? null, ctxs };
+      return { ...p, folder, ctxs };
     });
     return { found, counts };
   }
@@ -308,25 +424,31 @@ export default class SpaceFinder extends View {
     const trees = forest("filter");
     const others = forest("other");
     const out = [];
-    const add = (t) => {
-      out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length });
-      for (const c of t.main.ctxs) out.push({ kind: "ctx", ...c, depth: 0 });
+    const add = (t, folder) => {
+      const color = folder?.color || null;
+      const head = { folder: Boolean(folder), color };
+      out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length, ...head });
+      for (const c of t.main.ctxs) out.push({ kind: "ctx", ...c, depth: 0, folder: head.folder });
       const shown = t.kids.filter((k) => k.ctxs.length);
       shown.forEach((k, n) => {
-        out.push({ kind: "head", w: k.w, depth: 1, tree: n === shown.length - 1 ? "└─" : "├─", dim: false });
-        for (const c of k.ctxs) out.push({ kind: "ctx", ...c, depth: 1 });
+        out.push({ kind: "head", w: k.w, depth: 1, tree: n === shown.length - 1 ? "└─" : "├─", dim: false, ...head });
+        for (const c of k.ctxs) out.push({ kind: "ctx", ...c, depth: 1, folder: head.folder });
       });
     };
+    const emit = (list) => folderBlocks(list, this.folders, q).forEach((b) => {
+      if (b.folder) out.push({ kind: "folder", f: b.folder, machine: b.machine });
+      b.trees.forEach((t) => add(t, b.folder));
+    });
     const busy = trees.filter((t) => q || t.busy);
     const quiet = trees.filter((t) => !q && !t.busy);
-    busy.forEach(add);
+    emit(busy);
     if (quiet.length) {
       out.push({ kind: "earlier", count: quiet.reduce((n, t) => n + t.members.filter((m) => m.ctxs.length).length, 0) });
-      if (this.showEarlier) quiet.forEach(add);
+      if (this.showEarlier) emit(quiet);
     }
     if (others.length) {
       out.push({ kind: "divider", count: tabCount(others) });
-      others.forEach(add);
+      emit(others);
     }
     if (!trees.length && !others.length) out.push({ kind: "none", filter: this.filter, query: q });
     out.push({ kind: "new" });
@@ -468,7 +590,7 @@ export default class SpaceFinder extends View {
     // One continuous strip: each row (and the group title before it) at a fixed
     // y. Scrolling moves the strip only as far as it takes to keep the selected
     // row in view, so the arrows can't run the selection off the list.
-    const H = { head: 29, earlier: 35, divider: 35, new: 36, ctx: 32, space: 32, none: 32 };
+    const H = { head: 29, folder: 29, earlier: 35, divider: 35, new: 36, ctx: 32, space: 32, none: 32 };
     const tops = [];
     let y = 0;
     rows.forEach((r) => { tops.push(y); y += H[r.kind] ?? 32; });
@@ -492,7 +614,7 @@ export default class SpaceFinder extends View {
       if (r.kind === "head") {
         return h_flex()
           .px(10)
-          .pl(10 + r.depth * 18)
+          .pl(10 + r.depth * 18 + (r.folder ? 18 : 0))
           .pt(10)
           .pb(3)
           .gap(8)
@@ -502,8 +624,21 @@ export default class SpaceFinder extends View {
           .text_color(t.dim)
           .when(r.dim, (el) => el.opacity(0.5))
           .when(Boolean(r.tree), (el) => el.child(div().text_color(t.dim).child(r.tree)))
-          .child(h_flex().size(18).rounded(5).bg(spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(r.w.name)))
+          .child(h_flex().size(18).rounded(5).bg(r.color ? ink(t, r.color) : spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(r.w.name)))
           .child(r.w.name);
+      }
+      if (r.kind === "folder") {
+        return h_flex()
+          .px(10)
+          .pt(10)
+          .pb(3)
+          .gap(8)
+          .items_center()
+          .text_size(11)
+          .font_semibold()
+          .text_color(t.dim)
+          .child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(r.f.color ? ink(t, r.f.color) : t.dim))
+          .child(r.machine ? `${r.f.name} · ${r.machine}` : r.f.name);
       }
       if (r.kind === "none") {
         const text = r.query ? "No tabs match" : r.filter === "all" ? "No tabs" : `No ${r.filter} tabs`;
@@ -563,7 +698,7 @@ export default class SpaceFinder extends View {
         .id(`sf-${r.ctx.id}`)
         .mx(4)
         .px(10)
-        .pl(10 + r.depth * 18)
+        .pl(10 + r.depth * 18 + (r.folder ? 18 : 0))
         .h(32)
         .rounded(7)
         .gap(10)
