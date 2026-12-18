@@ -1,6 +1,6 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { addSpace, addFolders, open, reset, shape, press, selected, tabNames, gitAnswer, fixture, renderTexts, texts } from "./helpers.js";
+import { addSpace, addFolders, open, reset, shape, press, selected, labels, gitAnswer, fixture, renderTexts, texts } from "./helpers.js";
 
 beforeEach(reset);
 
@@ -121,7 +121,7 @@ test("a query finds tabs by folder name", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work";
-  assert.deepEqual(tabNames(finder).sort(), ["app", "web"]);
+  assert.deepEqual(labels(finder).sort(), ["app", "web"]);
 });
 
 test("a query of folder then space name finds the space", async () => {
@@ -129,7 +129,7 @@ test("a query of folder then space name finds the space", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work car";
-  assert.deepEqual(tabNames(finder), ["app"]);
+  assert.deepEqual(labels(finder), ["app"]);
 });
 
 test("a query finds a worktree by its checkout's folder name", async () => {
@@ -141,7 +141,7 @@ test("a query finds a worktree by its checkout's folder name", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work";
-  assert.deepEqual(tabNames(finder).sort(), ["main", "wt"]);
+  assert.deepEqual(labels(finder).sort(), ["main", "wt"]);
 });
 
 test("chip counts include tabs found by folder name", async () => {
@@ -245,7 +245,7 @@ test("a folder folded in the sidebar shows its tabs", async () => {
   basic();
   addFolders(null, [{ ...WORK, folded: true }, SETUP]);
   const { finder } = await open();
-  assert.ok(tabNames(finder).includes("app"));
+  assert.ok(labels(finder).includes("app"));
 });
 
 test("without folder data the rows are today's", async () => {
