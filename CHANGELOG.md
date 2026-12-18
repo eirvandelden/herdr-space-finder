@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.5.1 - 2026-12-18
+
+### Fixed
+
+- A tab row shows the same label as the tab bar, such as `Claude Code` or an agent's live title, instead of the tab's position (`1`, `2`). A search matches that label.
+
 ## 0.5.0 - 2026-12-18
 
 ### Added

@@ -6,13 +6,14 @@ export { fixture, calls, reset };
 const RANK = ["blocked", "done", "working", "idle"];
 const urgent = (statuses) => RANK.find((s) => statuses.includes(s)) ?? null;
 
-/** Adds a space to the fixture. `tabs`: [name, status?, { active?, agents?: [program], terminals?: [id] }?] */
+/** Adds a space to the fixture. `tabs`: [name, status?, { active?, agents?: [program], terminals?: [id],
+ *  named?: false (the host names the tab by its position), lead?: { program, title } (the lead pane) }?] */
 export function addSpace(id, name, { machine = null, folder = `/work/${name}`, active = false, tabs = [], cwd } = {}) {
   const built = tabs.map(([tabName, status = null, opts = {}], i) => ({
     id: `${id}-t${i + 1}`,
     index: i + 1,
-    name: tabName,
-    named: true,
+    name: opts.named === false ? String(i + 1) : tabName,
+    named: opts.named ?? true,
     active: opts.active ?? false,
     status,
     panes: 1,
@@ -47,8 +48,8 @@ export function addSpace(id, name, { machine = null, folder = `/work/${name}`, a
         tab_name: tab.name,
         status,
         app: program,
-        program: { key: program, name: program, agent: true, shell: false },
-        title: "",
+        program: opts.lead?.program ?? { key: program, name: program, agent: true, shell: false },
+        title: opts.lead?.title ?? "",
         pane_name: null,
         seq: 0,
         pinned: false,
@@ -57,6 +58,13 @@ export function addSpace(id, name, { machine = null, folder = `/work/${name}`, a
     }
   });
   fixture.panes.push({ tab: `${id}-t1`, cwd: cwd ?? folder });
+  built.forEach((tab, i) => {
+    const lead = tabs[i][2]?.lead;
+    if (!lead) return;
+    const { program, title } = lead;
+    if (i === 0) Object.assign(fixture.panes.at(-1), { pane: `${tab.id}-p`, program, title });
+    else fixture.panes.push({ pane: `${tab.id}-p`, tab: tab.id, cwd: cwd ?? folder, program, title });
+  });
   built.forEach((tab, i) => {
     for (const address of tabs[i][2]?.terminals ?? []) {
       fixture.panes.push({ pane: `p-${address}`, tab: tab.id, terminal: address, cwd: cwd ?? folder });
@@ -109,8 +117,8 @@ export function press(finder, cx, name, extra) {
 /** The row the cursor rests on, after a render. */
 export const selected = (finder) => pickable(finder.rows())[finder.at];
 
-/** Tab names shown, in order. */
-export const tabNames = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.ctx.name);
+/** Tab labels shown, in order. */
+export const labels = (finder) => finder.rows().filter((r) => r.kind === "ctx").map((r) => r.label);
 
 /** Space names shown as headers, in order. */
 export const headers = (finder) => finder.rows().filter((r) => r.kind === "head").map((r) => r.w.name);
@@ -149,5 +157,5 @@ export const shape = (finder) =>
     .filter((r) => r.kind === "head" || r.kind === "ctx" || r.kind === "folder")
     .map((r) => {
       if (r.kind === "folder") return `F:${r.f.name}${r.machine ? ` · ${r.machine}` : ""}`;
-      return r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.ctx.name}`;
+      return r.kind === "head" ? `${r.depth}:${r.w.name}${r.dim ? " (dim)" : ""}` : `  ${r.label}`;
     });
