@@ -63,6 +63,6 @@ test("the real package files change only in their version lines", () => {
 
 test("a hand-formatted package file is refused", () => {
   const indented = JSON.stringify({ name: "x", version: "1.0.0" }, null, 4) + "\n";
-  assert.throws(() => Stamp.versionSource(indented, Version.parse("1.1.0")), /canonical/);
-  assert.throws(() => Stamp.lockSource(indented, Version.parse("1.1.0")), /canonical/);
+  assert.throws(() => Stamp.versionSource(indented, Version.parse("1.1.0")), /^Error: package\.json is not in canonical/);
+  assert.throws(() => Stamp.lockSource(indented, Version.parse("1.1.0")), /^Error: package-lock\.json is not in canonical/);
 });

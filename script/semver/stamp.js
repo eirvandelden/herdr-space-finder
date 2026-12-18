@@ -2,10 +2,10 @@ const VERSION_PATH = "package.json";
 const LOCK_PATH = "package-lock.json";
 const CHANGELOG_PATH = "CHANGELOG.md";
 
-function parseCanonical(source) {
+function parseCanonical(source, path) {
   const data = JSON.parse(source);
   if (JSON.stringify(data, null, 2) + "\n" !== source) {
-    throw new Error("the file is not in canonical JSON format, so it will not be stamped");
+    throw new Error(`${path} is not in canonical JSON format, so it will not be stamped`);
   }
   return data;
 }
@@ -35,7 +35,7 @@ export const Stamp = Object.freeze({
    * @returns {string}
    */
   versionSource(source, version) {
-    const data = parseCanonical(source);
+    const data = parseCanonical(source, VERSION_PATH);
     data.version = version.toString();
     return dump(data);
   },
@@ -46,7 +46,7 @@ export const Stamp = Object.freeze({
    * @returns {string}
    */
   lockSource(source, version) {
-    const data = parseCanonical(source);
+    const data = parseCanonical(source, LOCK_PATH);
     data.version = version.toString();
     if (data.packages?.[""]) data.packages[""].version = version.toString();
     return dump(data);
