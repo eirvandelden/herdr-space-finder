@@ -132,7 +132,7 @@ sequenceDiagram
   Repo ->> Git : tag 0.5.1 at 1d53091, push tag
   Repo ->> Gh : release create 0.5.1
   Repo ->> Git : rev-list 1d53091..HEAD > 0, so unreleased
-  Repo ->> Git : rm fragment, stamp 3 files, commit (checks ran in the earlier step)
+  Repo ->> Git : rm fragment, stamp 3 files, commit (checks ran in the check job)
   Repo ->> Git : push --atomic main + tag 0.6.0
   Repo ->> Gh : release create 0.6.0
 ```
@@ -142,11 +142,11 @@ sequenceDiagram
 One JS module per Ruby class, same method names, by a fixed table: `snake_case` → `camelCase`, `x?` → `isX()`, `<=>` → `compare()`, `to_s` → `toString()`, `private` → `#private`, constants → `static` fields, `Shell::Failed` → `Shell.Failed`, `Fragment::Invalid` → `Fragment.Invalid`, keyword arguments → one options object. ESM, synchronous (`spawnSync`), imports only `node:child_process`, `node:fs`, `node:path`. Types are JSDoc comments.
 
 - `script/semver/shell.js` — `Shell`: runs a command in a directory, returns stdout only, throws `Shell.Failed` (with stderr in its message) on a non-zero status. `constructor(root = process.cwd(), {env = process.env} = {})`, `call(command: string[]): string`. The `env` option lets the test fixture run git with a clean config.
-- `script/semver/level.js` — `Level`: one of patch, minor, major, ranked. Also exports `Invalid` (the fragment error), so `level.js` and `fragment.js` never import each other; `fragment.js` re-exports it as `Fragment.Invalid`. `static parse(name): Level` (throws `Invalid`), `compare(other): number`, `isMajor(): boolean`, `toString(): string`.
+- `script/semver/level.js` — `Level`: one of patch, minor, major, ranked. Also exports `Invalid` (the fragment error), so `level.js` and `fragment.js` never import each other; `fragment.js` re-exports it as `Fragment.Invalid`. `static parse(name): Level` (throws `Invalid`), `compare(other): number`, `isMinor(): boolean`, `isMajor(): boolean`, `toString(): string`.
 - `script/semver/version.js` — `Version`: a semantic version that bumps itself. `static parse(text): Version` (throws `RangeError`), `bump(level: Level): Version`, `compare(other): number`, `toString(): string`.
 - `script/semver/fragment.js` — `Fragment`: one PR's changelog entry, validated on read. `static read(path): Fragment` (throws `Fragment.Invalid`), getters `level`, `sections`, `upgradingSteps`, `path`, `validate(): void`. The front matter accepts only `key: value` lines (one pair of matching quotes stripped) and blank lines; any other line is "not a mapping"; `level` is required; other keys are ignored, as YAML would. No `overrides`.
 - `script/semver/release.js` — `Release`: the next version and its notes; pure. The heading date is formatted from `getFullYear`, `getMonth` and `getDate` (local parts, never `toISOString`). `static plan({latest, fragments, date}): Release`, getter `version`, `notes(): string`, `consumed(): string[]`.
-- `script/semver/stamp.js` — `Stamp` (frozen object): the files a release writes in this repository. `VERSION_PATH = "package.json"`, `LOCK_PATH = "package-lock.json"`, `CHANGELOG_PATH = "CHANGELOG.md"`, `PATHS`. No `CHECKS`: the workflow runs `npm test` and `npm run lint` in an earlier step without the token (see Design decisions). `versionIn(source): string`, `versionSource(source, version): string`, `lockSource(source, version): string`, `changelogText(text, release): string` (refuses any line that starts with `## X.Y.Z ` for the version, whatever its date).
+- `script/semver/stamp.js` — `Stamp` (frozen object): the files a release writes in this repository. `VERSION_PATH = "package.json"`, `LOCK_PATH = "package-lock.json"`, `CHANGELOG_PATH = "CHANGELOG.md"`, `PATHS`. No `CHECKS`: the workflow runs `npm test` and `npm run lint` in a separate read-only `check` job without the token (see Design decisions). `versionIn(source): string`, `versionSource(source, version): string`, `lockSource(source, version): string`, `changelogText(text, release): string` (refuses any line that starts with `## X.Y.Z ` for the version, whatever its date).
 - `script/semver/repository.js` — `Repository`: the checkout the run works in; owns every git and gh call. `constructor({root = process.cwd(), branch = "main", runner = new Shell(root), clock = () => new Date()} = {})`, `isUnreleased(): boolean`, `latestVersion(): Version`, `fragments(): Fragment[]`, `publish(): Version | null`, `reconcile(): void`. Private methods are verbatim ports, plus `#releasePoints`, `#backfillCommits`, `#changelogVersions`, `#firstHolders`, `#remoteCommit`.
 - `script/semver/semver.js` — re-exports the seven modules.
 - `script/semver/bin/release.js` — `new Repository().publish()`, prints `released X.Y.Z` or `nothing to release`.
@@ -172,7 +172,7 @@ Not checked: JavaScript; this repository has no type checker. ESLint runs on eve
 
 Per attempt (at most 3), with F fragments, R release points to repair, K first-parent commits since the newest tag that changed `package.json`:
 
-- Steady state: about 19 + F git calls, 1 `gh release list`, 1 `gh release create`; the checks run once in the earlier workflow step.
+- Steady state: about 19 + F git calls, 1 `gh release list`, 1 `gh release create`; the checks run once in the `check` job.
 - Backfill pending: plus 1 log and up to K `git show`; R × (ls-remote, update-ref, push, show) and R × `gh release create`.
 - First run here: R = 2, K = 2: about 36 + F git calls and 4 gh calls. Every later run pays 3 extra git calls for the boundary (newest tag's commit).
 
@@ -186,7 +186,7 @@ Per attempt (at most 3), with F fragments, R release points to repair, K first-p
 - The release commit holds only `Stamp.PATHS` and `changelog.d/`; enforced by `#verifyCommit`.
 - A version heading never appears twice in `CHANGELOG.md`, whatever its date; enforced by `Stamp.changelogText`.
 - No `CHANGELOG.md` heading is newer than the `package.json` version, so a backfill always finds a holder; enforced by `test/semver_changelog_versions.test.js` in "Lint and test".
-- No dependency code runs while the token is present; enforced by `release.yml` (checks in an earlier step without the token) and `core.hooksPath=/dev/null` on the release's git calls.
+- No dependency code runs while the token is present; enforced by `release.yml` (checks in a separate read-only `check` job; the `release` job needs it, checks out afresh and runs no npm command) and `core.hooksPath=/dev/null` on the release's git calls.
 - Every fragment on a PR parses before merge; enforced by `test/semver_fragments.test.js` in "Lint and test".
 - One release runs at a time, and only the release step holds the token; enforced by `release.yml`.
 
@@ -203,7 +203,7 @@ Per attempt (at most 3), with F fragments, R release points to repair, K first-p
 - Fragments are ordered by when each was added (`git log --diff-filter=A`), as in mvpa.css.
 - The release date is the runner's local date (UTC in Actions), as mvpa.css's `Date.today`, formatted from local date parts.
 - The token goes into the remote URL only in the release step, as in mvpa.css (not appkit's `extraheader`).
-- Deviation from "same behaviour as mvpa.css": the checks (`npm test`, `npm run lint`) run in a workflow step before the release step, without the token, on the tree before the stamp, instead of inside the release on the stamped tree. Side chosen: security. mvpa.css has no ruleset bypass; here the token can push past the `main` rules, and Dependabot auto-merges devDependency code that `npm test` and ESLint run. The stamp changes only version values and `CHANGELOG.md` text, which the canonical JSON guard and `#verifyCommit` check.
+- Deviation from "same behaviour as mvpa.css": the checks (`npm test`, `npm run lint`) run in a separate read-only `check` job on its own runner, which the `release` job needs, without the token, on the tree before the stamp, instead of inside the release on the stamped tree. Side chosen: security. mvpa.css has no ruleset bypass; here the token can push past the `main` rules, and Dependabot auto-merges devDependency code that `npm test` and ESLint run. The stamp changes only version values and `CHANGELOG.md` text, which the canonical JSON guard and `#verifyCommit` check.
 - The test fixture tags 1.0.0 at its initial commit, pushes the tag and lists 1.0.0 as a published GitHub Release, so the ported mvpa.css assertions keep their values.
 
 ## Integration points
@@ -217,7 +217,7 @@ Per attempt (at most 3), with F fragments, R release points to repair, K first-p
 
 - `script/semver/{shell,level,version,fragment,release,stamp,repository,semver}.js` — new: the port.
 - `script/semver/bin/release.js` — new: the entry.
-- `.github/workflows/release.yml` — new: the Release workflow (push to `main`, `workflow_dispatch`, `concurrency: release`, `cancel-in-progress: false`, `contents: write`, checkout `ref: main`, `fetch-depth: 0`, `fetch-tags: true`, `persist-credentials: false`, setup-node, `npm ci`, a step `npm run lint` and `npm test` without the token, bot author, then one step with `GH_TOKEN` that sets the remote URL and runs `node script/semver/bin/release.js`).
+- `.github/workflows/release.yml` — new: the Release workflow (push to `main`, `workflow_dispatch`, `concurrency: release`, `cancel-in-progress: false`). A `check` job with `contents: read` runs `npm ci`, `npm run lint` and `npm test`. A `release` job with `needs: check` and `contents: write` checks out `ref: main` afresh (`fetch-depth: 0`, `fetch-tags: true`, `persist-credentials: false`), runs setup-node without a cache and no npm command, sets the bot author, then one step with `GH_TOKEN` sets the remote URL and runs `node script/semver/bin/release.js`.
 - `changelog.d/README.md` — new: the fragment format, ported without `overrides`; says the front matter is `key: value` lines only.
 - `changelog.d/release-on-merge.md` — new: this PR's fragment (`minor`, `### Added`: each merge to `main` releases a version, a tag `X.Y.Z` and a GitHub Release).
 - `test/semver_fixture.js` — new: the git fixture. Every git process runs with `GIT_CONFIG_GLOBAL` set to an empty temp file, `GIT_CONFIG_NOSYSTEM=1`, and `GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY`, `GIT_COMMON_DIR` removed (lefthook runs `npm test` inside a git hook), plus local `user.name`, `user.email`, `commit.gpgsign false`, `tag.gpgsign false`, `core.hooksPath /dev/null`. Temp repo, bare origin, tag 1.0.0, a fake runner that records `gh` calls, npm-formatted JSON files.
@@ -272,7 +272,7 @@ Per attempt (at most 3), with F fragments, R release points to repair, K first-p
 - Invariant: the fixture never touches the real repository → `test/semver_repository.test.js` `the fixture ignores an inherited GIT_DIR`
 - `bin/release.js` runs a release end to end → `test/semver_bin.test.js` `bin/release.js prints nothing to release on a released checkout` (a `gh` shim on `PATH`)
 - Invariant: stamping changes only the version values, enforced by `Stamp` → `test/semver_stamp.test.js` `the real package files change only in their version lines`, `a hand-formatted package file is refused`
-- Invariant: one release at a time, token only in the release step, checks in an earlier step without the token, every `uses:` pinned to a 40-hex SHA (replaces mvpa.css's third-party-only case, which would find nothing here), atomic push → `test/semver_release_workflow.test.js` (text checks, no surface case)
+- Invariant: one release at a time, token only in the release step, checks in a separate read-only job, no npm command in the job that holds the token, every `uses:` pinned to a 40-hex SHA (replaces mvpa.css's third-party-only case, which would find nothing here), atomic push → `test/semver_release_workflow.test.js` (text checks, no surface case)
 - Clone dry run (evidence, not a test): create a bare scratch origin, push `origin/main` to its `main` and every tag (local `main` is stale at `37f61d6`), assert its `main` is `origin/main`'s tip, clone it, run every git process with the fixture's clean config, merge this branch into its `main` with `--no-ff`, push, put a `gh` shim on `PATH` that answers `release list` with 0.1.0–0.4.0 and records `release create`, run `npm ci`, `npm test`, `npm run lint` and `node script/semver/bin/release.js`. Expected: origin tags 0.5.0 → `37f61d6`, 0.5.1 → `1d53091`, 0.6.0 → the `Release 0.6.0` commit; three recorded `release create` calls; `package-lock.json` at 0.6.0.
 
 Per changed file, the unit tests expected:
@@ -283,7 +283,7 @@ Per changed file, the unit tests expected:
 - `script/semver/fragment.js`: `needs front matter`, `front matter must be key: value lines`, `refuses an unknown section`, `refuses a repeated section`, `refuses text before the first heading`, `needs at least one section`, Upgrading cases.
 - `script/semver/release.js`: `the heading date stays the local day at 00:30`, `no fragment means patch`, `highest level wins`, `notes heading carries the date`, `Upgrading steps renumber across fragments`, `consumed lists fragment paths`.
 - `script/semver/stamp.js`: `versionIn reads the top-level version`, `lockSource sets both version fields`, `changelogText inserts before the first release heading`, `changelogText refuses a heading that exists`, `changelogText refuses the same version with another date`.
-- `script/semver/repository.js`: ported `repository_test.rb` cases (latest version is the max of the file and the tags; fragments ordered by when they were added; reconcile repairs release commits oldest first; a missing GitHub Release is created; a failed check rolls back), plus the backfill cases above.
+- `script/semver/repository.js`: ported `repository_test.rb` cases (latest version is the max of the file and the tags; fragments ordered by when they were added; reconcile repairs release commits oldest first; a missing GitHub Release is created; a stray path rolls back), plus the backfill cases above.
 
 Test setup: a temp git repository with a bare origin per test (`node:fs` `mkdtempSync`), real git with a clean config (see the fixture), tag 1.0.0 published, a fake runner that records `gh` calls, a fixed clock (2026-02-03 at noon local time). No network.
 
