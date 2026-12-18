@@ -23,6 +23,8 @@ Rows in the list, in this order:
 - A "No blocked tabs", "No done tabs", "No working tabs" or "No idle tabs" line (32px, horizontal padding 14px, `dim`) when the filter shows nothing, "No tabs" for the `all` filter, and "No tabs match" when a query is set and no tab matches. When only the other-filter group has matches, there is no such line: the divider comes first.
 - The action rows, two plus one for each connected machine, 32px, rounded 7, gap 8px, `muted` color, side margin 4px, horizontal padding 10px, with a `+` in a 12px-wide cell in front (13px window text): "new tab" (4px extra top margin), "new space", and one "new space on <machine>" for each connected machine. The cursor row and the row under the pointer have a `hover` background.
 
+- A folder header, 29px, when space-folders runs: horizontal padding 10px, 10px above and 3px below, gap 8px, 11px semibold in `dim`. It holds a 14px folder glyph (`mods/workspace-chrome/folder.svg`) in the folder's color (`dim` for a folder without one), then the folder name, or `<name> · <machine>` for a folder on another machine. A tree under a folder header is indented 18px, with its worktree spaces and tab rows. The cursor never rests on a folder header.
+
 Space colors: `ansi6` `#22a99a`, `ansi3` `#e3814f`, `ansi4` `#5b8def`, `ansi5` `#8b7cf6`, `ansi2` `#3fae6a`, `ansi1` `#d9649a`. A stored value that is a `#rrggbb` string is used as it is. Another stored name, which another mod can write, is a theme color, for example `ansi9`. The space named `~` uses the `dim` color.
 
 ## How it behaves
@@ -71,6 +73,9 @@ Search and order:
 - With a query, there is no fold. Every tab that matches shows. The filter group (matches under the filter) comes first; with a filter other than `all`, the other-filter group (matches outside it) follows below the divider. Each group builds its own trees, so a space with matches in both shows its head in both. In each group, trees go by their best score, then blocked first, then in the order of the spaces. Tabs inside a space go by score. A tree counts as blocked when one of its spaces has a blocked tab, in either group.
 - Worktree nesting: a worktree space shows under the first main checkout of the same machine and repository, but only when git has answered for both. Otherwise it shows flat, as its own space. Spaces on another machine nest only under main checkouts on that machine.
 - A tree is a main checkout and its worktree spaces. It ranks as one unit within a group.
+- Folders: the finder reads shared `space-folders` (per machine, `""` for this computer: `list` of `{ id, name, color, match }` and `of`, local space id to folder id) once at open and never again. A space goes in the folder `of` names (`""` and an unknown id mean none), else in the folder whose `match` rules reach deepest into the space's place. A worktree space follows its main checkout. A folder never merges with a folder of another machine, even with the same id. The sidebar's fold is ignored: a folded folder's tabs show. Without that shared key nothing changes.
+- Folder layout: inside each group (filter group, earlier fold, other-filter group) trees show in blocks, one folder header and its trees. Blocks go this computer first, then each other machine by name; per machine its folders in list order, then its trees in no folder, without a header. Without a query, a block with a blocked tree comes first. With a query, blocks go by their best tree score, sidebar order on a tie. A folder with no tab in a group shows no header there.
+- The folder name comes first in each tab's fuzzy text, so `work` finds the Work folder's tabs and `work car` finds caren's. A space in a colored folder shows the folder's color on its avatar.
 - A git answer shown while the finder is open never changes, so the cursor never points at a moved row. A changed answer shows the next time the finder opens; a first answer for a place with no entry shows at once.
 
 ## Built from
@@ -79,9 +84,10 @@ Search and order:
 - Imports: `View`, `div`, `svg` from `gpui-kit`; `v_flex`, `h_flex`, `InputState`, `Input` from `gpui-base`; `agents`, `spaces`, `terminals` (`address`, `parent`, `state`: the sub-agent walk), `panes` (`pane`, `terminal`, `tab`), `exec`, `run`, `hc`, `theme`, `settings`, `props`, `closeOverlay`, `shared`, `setShared` from `herdr`. It imports nothing else.
 - Commands it runs with `run`: `tab.select` with `{ id }`, `pane.focus` with `{ pane }` (the pane id, never the terminal: a terminal id prefers the first visible layout block, which may sit in another tab), `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
 - Programs it runs, with `exec`: `git rev-parse --path-format=absolute --show-toplevel --git-common-dir`, once for each distinct place (the machine plus the working folder of the first pane in the space that has one, else the space's folder), in that folder, on that machine, with a 5000 ms timeout. There is one queue for each machine and one call at a time in a queue. With `hc`: `hc machine ls --json`, to list the connected machines that are not temporary.
+- Shared key read: `space-folders`, written by the space-folders mod and never written here. Folder rules are copied from jankeesvw/herdr-space-folders (`folders.js`, MIT).
 - Shared keys: `space.colors` (space id to a color name or `#rrggbb`; other mods read it too) and `space-finder.git` (the git answers, by place).
 - Space colors: a space with no stored color gets the color of `ansi6`, `ansi3`, `ansi4`, `ansi5`, `ansi2`, `ansi1` that the fewest spaces use (the first in that order on a tie), once, and the finder stores it. The `~` space gets none.
-- Art: the shipped icons `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. The finder draws nothing else.
+- Art: the shipped icons `mods/workspace-chrome/spinner.svg`, `mods/workspace-chrome/search.svg` and `mods/workspace-chrome/folder.svg`. The finder draws nothing else.
 - Theme colors: `popover`, `background`, `foreground`, `hover`, `border`, `accent`, `dim`, `muted`, `working`, `blocked`, `done`, `idle`.
 - Key: `keys.json` binds `ctrl-shift-s` to `mod.open:space-finder` in `global`.
 
@@ -93,6 +99,9 @@ What the mod runs and reads, which you should tell the person before adding it:
 - It runs `hc machine ls --json`.
 - It loads two icons from the shipped `workspace-chrome` mod: `mods/workspace-chrome/spinner.svg` and `mods/workspace-chrome/search.svg`. It assumes that mod is installed.
 - It reads and writes the shared keys `space.colors` and `space-finder.git`. It removes the `space.colors` entries of spaces that no longer exist, and other mods read that key. Each write to `space-finder.git` keeps only the answers for current places.
+- It reads the shared key `space-folders` once at open and never writes it.
+- It loads `mods/workspace-chrome/folder.svg` for the folder header glyph.
+- A remote machine that the sidebar files under a folder on this computer (space-folders' `machineFolder`, for example `vm-*` under Homelab) shows in the finder under its own machine's folders, or loose, in its own color. This is a known gap.
 - It makes no HTTP request of its own.
 
 What a fresh build gets wrong:
@@ -108,7 +117,7 @@ What a fresh build gets wrong:
 - `rows()` is the one function that builds rows, and `onKey()` is the one that handles keys.
 - Herdr does not watch a symlinked mod folder. After a change, restart Herdr or relink the folder.
 - `ctrl-shift-f` is a poor key here: on Linux and Windows Herdr binds it to `terminal.search`, and a `terminal` binding wins over `global`. `ctrl-shift-s` is free in Herdr's guide and in the macOS app's default keys. The Linux and Windows default keymaps were not checked.
-- Row heights are fixed (head 29px, tab 32px, earlier 35px, divider 35px, new tab 36px with its margin, the other rows 32px). The scroll position is computed from them.
+- Row heights are fixed (head 29px, folder header 29px, tab 32px, earlier 35px, divider 35px, new tab 36px with its margin, the other rows 32px). The scroll position is computed from them.
 
 ## Done when
 

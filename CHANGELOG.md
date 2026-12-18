@@ -4,6 +4,15 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.5.0 - 2026-12-18
+
+### Added
+
+- Folders from the space-folders mod. When it runs, the finder shows each group's trees under folder headers in the sidebar's folder order, with each machine's trees in no folder after that machine's folders. A folder on another machine shows as `Work · vps`.
+- A search matches folder names: `work` finds every tab in the Work folder, and `work car` finds caren's tabs.
+- A space in a colored folder shows the folder's color, as the sidebar does. The folder header shows a folder glyph in that color.
+- Folder rules copied from jankeesvw/herdr-space-folders, under its MIT license (`LICENSE-SPACE-FOLDERS`).
+
 ## 0.4.0 - 2026-12-17
 
 ### Added

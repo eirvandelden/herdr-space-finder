@@ -6,11 +6,13 @@ A herdr-app mod that finds a tab fast from the keyboard. It opens as a window in
 
 ## Domain
 
-Terms are in `GLOSSARY.md`: filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group. Use them in code, tests and docs.
+Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group. Use them in code, tests and docs.
 
 - The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
 - A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
 - A worktree space nests only when it and a main checkout of the same `[machine, repo]` both have answers. Otherwise it shows flat.
+- Folder data is copied once at open from shared `space-folders` and never read again, so a folder edit never moves a row. A space whose place changes can still move, as with git answers.
+- A tree goes in its main checkout's folder, and its worktree spaces follow it. `mainOf()` serves both `nest()` and `treeFolders()`, so search and grouping agree.
 - A failed or timed-out git call changes nothing. Every git call has a 5-second timeout, so a sleeping machine never stalls the finder.
 - `rows()` is the only row-building function. Key handling lives in `onKey()`.
 
@@ -28,5 +30,6 @@ Terms are in `GLOSSARY.md`: filter, query, filter mode, search mode, chip, place
 - The runtime is QuickJS: no Node APIs, no `setTimeout`. Avoid newer built-ins such as `Object.groupBy`.
 - Never edit the shipped picker (`~/.config/herdr-app/mods/picker`). herdr-app overwrites shipped mods on update.
 - Picker-derived code keeps Herdr's Apache-2.0 license (`LICENSE-APACHE`). `main.js` carries a header line that marks it as a changed copy.
+- The folder rules in `main.js` are copied from jankeesvw/herdr-space-folders (`folders.js`, MIT, `LICENSE-SPACE-FOLDERS`). Keep them diff-able: source order, verbatim lines, one elision comment per run of left-out code.
 - A symlinked mod folder is not watched. After a change, restart herdr-app or relink.
 - The stub tests cannot prove host key routing. Check by hand in herdr-app: Esc in search does not close the popup, `/` works on Dvorak.
