@@ -2,7 +2,7 @@
 
 All notable changes to this project are in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
-A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
+A release is a tag `X.Y.Z` and a GitHub Release that holds its section below. The Release workflow cuts one on each merge to `main`; 0.1.0 to 0.4.0 are signed tags made by hand.
 
 ## 0.5.1 - 2026-12-18
 
