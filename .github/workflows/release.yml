@@ -12,7 +12,7 @@ concurrency:
 jobs:
   # Dependency code (npm ci, ESLint, the tests) runs here, on its own runner, without the token.
   check:
-    name: Lint and test
+    name: Check before release
     runs-on: ubuntu-latest
     permissions:
       contents: read
