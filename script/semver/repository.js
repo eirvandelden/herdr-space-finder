@@ -37,6 +37,7 @@ export class Repository {
   #branch;
   #runner;
   #clock;
+  #lastRefusal = "";
 
   /**
    * @param {{root?: string, branch?: string, runner?: {call: function(string[]): string}, clock?: function(): Date}} [options]
@@ -77,7 +78,7 @@ export class Repository {
       const version = this.#attempt();
       if (version) return this.#released(version);
     }
-    throw new Shell.Failed(`the release push was rejected ${ATTEMPTS} times`);
+    throw new Shell.Failed(`the release push was rejected ${ATTEMPTS} times; the last refusal: ${this.#lastRefusal}`);
   }
 
   /** @returns {void} */
@@ -231,8 +232,9 @@ export class Repository {
       this.#git("push", "--atomic", "origin", `HEAD:refs/heads/${this.#branch}`, `refs/tags/${version}`);
       return true;
     } catch (error) {
-      if (error instanceof Shell.Failed) return false;
-      throw error;
+      if (!(error instanceof Shell.Failed)) throw error;
+      this.#lastRefusal = error.message;
+      return false;
     }
   }
 

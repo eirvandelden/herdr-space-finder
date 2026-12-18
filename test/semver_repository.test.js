@@ -74,6 +74,16 @@ test("three rejected pushes raise", () => {
   assert.equal(fixture.originGit("tag", "--list", "1.1.0"), "");
 });
 
+test("the last refusal's reason ends the error after three rejected pushes", () => {
+  const fixture = new Fixture();
+  fixture.mergeFragment("shiny", "minor");
+  const before = (command) => command.includes("--atomic") && fixture.advanceOrigin();
+  assert.throws(
+    () => repository(fixture, { before }).publish(),
+    (error) => /rejected 3 times; the last refusal: [\s\S]*failed to push/.test(error.message),
+  );
+});
+
 test("the release commit holds only the stamped paths", () => {
   const fixture = new Fixture();
   fixture.mergeFragment("shiny", "minor");
