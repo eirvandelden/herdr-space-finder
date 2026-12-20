@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a tag `X.Y.Z` and a GitHub Release that holds its section below. The Release workflow cuts one on each merge to `main`; 0.1.0 to 0.4.0 are signed tags made by hand.
 
+## 0.8.0 - 2026-12-20
+
+### Changed
+
+- A search hides a weak match: a tab with no terminal id match whose fuzzy score is under half the best fuzzy score of the query. The query `space` now shows "Herdr SpaceFinder" at the top instead of scattered matches in a folder. The chips do not count hidden tabs.
+
 ## 0.7.0 - 2026-12-20
 
 ### Added
