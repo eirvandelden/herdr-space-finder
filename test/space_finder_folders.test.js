@@ -270,3 +270,60 @@ test("folder data changed while open moves no row", async () => {
   const { finder: next } = await open();
   assert.notDeepEqual(shape(next), before);
 });
+
+function weakCase({ blocked = false } = {}) {
+  addSpace("d1", "Dotfiles", { folder: "/work/dotfiles", tabs: [["Claude Code", blocked ? "blocked" : "idle"], ["notes"], ["codex-agent", "idle", { agents: ["codex"] }]] });
+  addSpace("d2", "herdr-space-finder-0-5-1", { folder: "/work/hsf", tabs: [["Claude Code", "idle"]] });
+  addSpace("d3", "swap-sidebar-leader-key", { folder: "/work/swap", tabs: [["Claude Code", "idle"]] });
+  addSpace("h1", "Herdr SpaceFinder", { tabs: [["main", "idle"], ["tests"]] });
+  addSpace("k1", "semicolon-space-key", { tabs: [["shell"]] });
+  gitAnswer({ cwd: "/work/dotfiles" });
+  gitAnswer({ cwd: "/work/hsf", common: "/work/dotfiles/.git" });
+  gitAnswer({ cwd: "/work/swap", common: "/work/dotfiles/.git" });
+  addFolders(null, [{ id: "fs", name: "MySetup", color: null, match: "" }], { d1: "fs" });
+}
+
+async function searching(query, filter) {
+  const { finder, cx } = await open();
+  press(finder, cx, "/");
+  if (filter) finder.filter = filter;
+  finder.query = query;
+  return finder;
+}
+
+test("a weak folder-name match hides under a strong space match", async () => {
+  weakCase();
+  const finder = await searching("space", "all");
+  assert.deepEqual(shape(finder), [
+    "F:MySetup", "0:Dotfiles (dim)", "1:herdr-space-finder-0-5-1", "  Claude Code",
+    "0:Herdr SpaceFinder", "  main", "  tests",
+    "0:semicolon-space-key", "  shell",
+  ]);
+});
+
+test("chip counts leave out hidden weak matches", async () => {
+  weakCase();
+  const finder = await searching("space", "all");
+  const counts = finder.rows().counts;
+  assert.equal(counts.all, 4);
+  assert.equal(counts.idle, 2);
+});
+
+test("a strong match below the divider hides a weak match above it", async () => {
+  addSpace("d1", "Dotfiles", { folder: "/work/dotfiles", tabs: [["Claude Code", "blocked"]] });
+  addSpace("h1", "Herdr SpaceFinder", { tabs: [["main", "idle"]] });
+  addFolders(null, [{ id: "fs", name: "MySetup", color: null, match: "" }], { d1: "fs" });
+  const { finder, cx } = await open();
+  assert.equal(finder.filter, "blocked");
+  press(finder, cx, "/");
+  finder.query = "space";
+  const kinds = finder.rows().filter((r) => ["folder", "divider", "ctx"].includes(r.kind)).map((r) => r.kind === "ctx" ? r.label : r.kind);
+  assert.deepEqual(kinds, ["divider", "main"]);
+  assert.equal(finder.rows().counts.blocked, 0);
+});
+
+test("a one-letter query hides no match", async () => {
+  weakCase();
+  const finder = await searching("s", "all");
+  assert.equal(labels(finder).length, 8);
+});

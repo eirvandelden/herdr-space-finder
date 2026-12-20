@@ -614,3 +614,30 @@ test("a program-name label keeps the agent names on the right", async () => {
   assert.deepEqual(labels(finder), ["Claude Code"]);
   assert.equal(renderTexts(finder).filter((t) => t === "Claude Code").length, 2);
 });
+
+test("an abbreviation stays next to a literal match", async () => {
+  addSpace("s1", "Herdr SpaceFinder", { tabs: [["main", "idle"]] });
+  addSpace("s2", "other", { tabs: [["hsfm", "idle"]] });
+  const { finder, cx } = await open();
+  press(finder, cx, "/");
+  finder.input.type("hsfm", cx);
+  assert.deepEqual(labels(finder), ["hsfm", "main"]);
+});
+
+test("matches reads agents and panes once", async () => {
+  addSpace("s1", "alpha", { tabs: [["build", "idle"], ["test", "idle"]] });
+  addSpace("s2", "beta", { tabs: [["build", "idle"]] });
+  const { finder } = await open();
+  const reads = { agents: 0, panes: 0 };
+  const originals = {};
+  for (const name of Object.keys(reads)) {
+    const list = originals[name] = fixture[name];
+    Object.defineProperty(fixture, name, { configurable: true, enumerable: true, get: () => (reads[name]++, list) });
+  }
+  try {
+    finder.matches("build");
+  } finally {
+    for (const name of Object.keys(reads)) Object.defineProperty(fixture, name, { value: originals[name], writable: true, configurable: true, enumerable: true });
+  }
+  assert.deepEqual(reads, { agents: 1, panes: 1 });
+});
