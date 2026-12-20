@@ -4,7 +4,7 @@ Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://he
 
 ![The space finder: filter by status, search, go](images/space-finder.gif)
 
-- **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you.
+- **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you, else on done when a tab has finished, else on all.
 - **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Every tab that matches shows: those under the filter first, the rest below an `in other filters: N` divider. Esc keeps the query, and a filter key picks which matches come first.
 - **Terminal ids.** Type `t117`, or the start of it, such as `t11`: the tab that holds that terminal comes first, and Enter lands in that terminal. A machine prefix works too (`vps/t51`). Every tab row lists its terminal ids, and the ids your query matches show bright.
 - **Folders.** When the space-folders mod runs, trees show under its folder headers, in the sidebar's order, in the folder's color. `work` finds every tab in the Work folder. Without space-folders nothing changes.

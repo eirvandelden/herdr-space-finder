@@ -4,9 +4,9 @@ import { addSpace, addSubAgent, open, reset, selected, labels, headers } from ".
 
 beforeEach(reset);
 
-function threeSpaces({ blocked }) {
+function threeSpaces({ blocked, done = true }) {
   addSpace("s1", "dotfiles", { tabs: [["main", "working"], ["notes"]] });
-  addSpace("s2", "space-finder", { active: true, tabs: [["claude", blocked ? "blocked" : "idle", { active: true }], ["main", "done"]] });
+  addSpace("s2", "space-finder", { active: true, tabs: [["claude", blocked ? "blocked" : "idle", { active: true }], ["main", done ? "done" : null]] });
   addSpace("s3", "journal", { tabs: [["shell"]] });
 }
 
@@ -21,8 +21,33 @@ test("opens on the blocked filter with the cursor on the blocked tab", async () 
   assert.ok(!finder.rows().some((r) => r.kind === "divider"));
 });
 
-test("opens on all with the cursor on the current tab when nothing is blocked", async () => {
+test("opens on the done filter with the cursor on the first done tab when nothing is blocked", async () => {
   threeSpaces({ blocked: false });
+  const { finder } = await open();
+  assert.equal(finder.filter, "done");
+  assert.deepEqual(labels(finder), ["main"]);
+  assert.equal(selected(finder).w.name, "space-finder");
+  assert.equal(selected(finder).ctx.name, "main");
+});
+
+test("opens on done with the cursor on the current tab when it is done", async () => {
+  addSpace("s1", "dotfiles", { tabs: [["early", "done"]] });
+  addSpace("s2", "space-finder", { active: true, tabs: [["claude", "done", { active: true }]] });
+  const { finder } = await open();
+  assert.equal(finder.filter, "done");
+  assert.equal(selected(finder).ctx.name, "claude");
+});
+
+test("a done tab on another machine opens on done", async () => {
+  addSpace("s1", "alpha", { tabs: [["here", "working"]] });
+  addSpace("s2", "remote", { machine: "vps", tabs: [["far", "done"]] });
+  const { finder } = await open();
+  assert.equal(finder.filter, "done");
+  assert.deepEqual(labels(finder), ["far"]);
+});
+
+test("opens on all with the cursor on the current tab when nothing is blocked or done", async () => {
+  threeSpaces({ blocked: false, done: false });
   const { finder } = await open();
   assert.equal(finder.filter, "all");
   assert.deepEqual(labels(finder).sort(), ["claude", "main", "main", "notes"]);

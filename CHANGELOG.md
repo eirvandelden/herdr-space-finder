@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a signed tag `X.Y.Z` and a GitHub Release that holds its section below.
 
+## 0.6.0 - 2026-12-20
+
+### Changed
+
+- The finder opens on the blocked filter when a tab is blocked, else on the done filter when a tab is done, else on all. Before, it opened on all when nothing was blocked.
+
 ## 0.5.1 - 2026-12-18
 
 ### Fixed
