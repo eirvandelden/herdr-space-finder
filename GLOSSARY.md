@@ -23,4 +23,5 @@
 - **Tab label** — the text the tab bar shows for a tab: its given name, else its lead pane's program name, else `Terminal`; an agent's telling live title replaces it when the tab is unnamed or named after its program. Avoid: tab name (that is `TabInfo.name`), title.
 - **Terminal id** — a terminal's herdr address, bare on this computer (`t117`) and with a machine prefix on another (`vps/t51`). Avoid: terminal name, pane id.
 - **Tree** — one main checkout and the worktree spaces of the same repository on the same machine, ranked as one unit within a group.
+- **Weak match** — a tab that matches the query, has no terminal id match, and whose fuzzy score is under half the best fuzzy score of the query; the finder hides it.
 - **Worktree space** — a space whose git common dir differs from `<toplevel>/.git`.
