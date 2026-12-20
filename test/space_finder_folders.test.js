@@ -271,8 +271,8 @@ test("folder data changed while open moves no row", async () => {
   assert.notDeepEqual(shape(next), before);
 });
 
-function weakCase({ blocked = false } = {}) {
-  addSpace("d1", "Dotfiles", { folder: "/work/dotfiles", tabs: [["Claude Code", blocked ? "blocked" : "idle"], ["notes"], ["codex-agent", "idle", { agents: ["codex"] }]] });
+function weakCase() {
+  addSpace("d1", "Dotfiles", { folder: "/work/dotfiles", tabs: [["Claude Code", "idle"], ["notes"], ["codex-agent", "idle", { agents: ["codex"] }]] });
   addSpace("d2", "herdr-space-finder-0-5-1", { folder: "/work/hsf", tabs: [["Claude Code", "idle"]] });
   addSpace("d3", "swap-sidebar-leader-key", { folder: "/work/swap", tabs: [["Claude Code", "idle"]] });
   addSpace("h1", "Herdr SpaceFinder", { tabs: [["main", "idle"], ["tests"]] });
@@ -283,17 +283,16 @@ function weakCase({ blocked = false } = {}) {
   addFolders(null, [{ id: "fs", name: "MySetup", color: null, match: "" }], { d1: "fs" });
 }
 
-async function searching(query, filter) {
+async function searching(query) {
   const { finder, cx } = await open();
   press(finder, cx, "/");
-  if (filter) finder.filter = filter;
   finder.query = query;
   return finder;
 }
 
 test("a weak folder-name match hides under a strong space match", async () => {
   weakCase();
-  const finder = await searching("space", "all");
+  const finder = await searching("space");
   assert.deepEqual(shape(finder), [
     "F:MySetup", "0:Dotfiles (dim)", "1:herdr-space-finder-0-5-1", "  Claude Code",
     "0:Herdr SpaceFinder", "  main", "  tests",
@@ -303,7 +302,7 @@ test("a weak folder-name match hides under a strong space match", async () => {
 
 test("chip counts leave out hidden weak matches", async () => {
   weakCase();
-  const finder = await searching("space", "all");
+  const finder = await searching("space");
   const counts = finder.rows().counts;
   assert.equal(counts.all, 4);
   assert.equal(counts.idle, 2);
@@ -324,6 +323,6 @@ test("a strong match below the divider hides a weak match above it", async () =>
 
 test("a one-letter query hides no match", async () => {
   weakCase();
-  const finder = await searching("s", "all");
+  const finder = await searching("s");
   assert.equal(labels(finder).length, 8);
 });
