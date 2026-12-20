@@ -5,11 +5,11 @@
 // labels as the tab bar shows them.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
-// every match shows (but a weak match, see strong()), those outside the filter below a divider. Esc leaves it (the query
-// stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes a tab. Last rows: new
-// work (a tab here, a space on this computer or on each machine). A query that is a terminal
-// id, or the start of one (t117, vps/t5), ranks the tab that holds it first; Enter then
-// focuses that terminal. Every tab row lists its terminal ids.
+// a match shows unless it is weak (see strong()), those outside the filter below a divider.
+// Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
+// a tab. Last rows: new work (a tab here, a space on this computer or on each machine). A
+// query that is a terminal id, or the start of one (t117, vps/t5), ranks the tab that holds
+// it first; Enter then focuses that terminal. Every tab row lists its terminal ids.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -419,9 +419,10 @@ export default class SpaceFinder extends View {
     return Math.max(0, pickable(this.rows()).findIndex((r) => r.kind === "ctx"));
   }
 
-  /** Every tab that matches the query and is not a weak match, one Found for EVERY space in space order, also a space with no match (an empty
-   *  ctxs keeps a main checkout available as a dimmed head above a matching worktree). Hides weak matches first (strong()), then counts each kept match in the chip
-   *  counts before groupOf; drops a tab whose group is null; computes the agent team only for kept tabs.
+  /** Every tab that matches the query and is not a weak match, one Found for EVERY space in space order, also a
+   *  space with no match (an empty ctxs keeps a main checkout available as a dimmed head above a matching worktree).
+   *  Hides weak matches first (strong()), then counts each kept match in the chip counts before groupOf; drops a
+   *  tab whose group is null; computes the agent team only for kept tabs.
    *  @param {string} q trimmed query @returns {{ found: Found[], counts: Counts }} */
   matches(q) {
     const all = agents();
