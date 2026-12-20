@@ -1,6 +1,6 @@
 # Space finder
 
-A keyboard-first window that finds a tab fast. It opens over Herdr, shows every tab under its space, and lets you narrow the list by status (`b` blocked, `d` done, `w` working, `i` idle, `a` all) or by fuzzy search (`/`). It opens on the blocked tabs when any tab needs you. A worktree space shows under the space of its main checkout.
+A keyboard-first window that finds a tab fast. It opens over Herdr, shows every tab under its space, and lets you narrow the list by status (`b` blocked, `d` done, `w` working, `i` idle, `a` all) or by fuzzy search (`/`). It opens on the blocked tabs when any tab needs you, else on the done tabs, else on all tabs. A worktree space shows under the space of its main checkout.
 
 ![Space finder](preview.png)
 
@@ -38,7 +38,7 @@ Status glyphs:
 
 Opening:
 
-- The finder opens in filter mode. The filter is blocked when any tab is blocked, else all. The query is empty.
+- The finder opens in filter mode. The filter is blocked when any tab is blocked, else done when any tab is done, else all. The query is empty.
 - The cursor starts on the current tab (the active tab of the active space) when that tab shows under the opening filter, else on the first tab row, else on the first row that can be picked (a head, a divider and a "none" line cannot be picked).
 - The finder focuses the list at once. After 600 ms it focuses again: the list in filter mode, the search field in search mode.
 
@@ -123,7 +123,7 @@ What a fresh build gets wrong:
 
 - `herdr-app check mods/space-finder` reports no error.
 - After you merge `keys.json` and restart Herdr, `ctrl-shift-s` in a focused terminal opens the finder.
-- With a blocked tab, the finder opens on the blocked filter with the cursor on a tab row. With none, it opens on `all`.
+- With a blocked tab, the finder opens on the blocked filter with the cursor on a tab row. With no blocked tab and a done tab, it opens on `done`, with the cursor on the current tab when it is done, else on the first done tab. With neither, it opens on `all`.
 - Each of `b`, `d`, `w`, `i` and `a` changes the list and the active chip.
 - `/` starts a search. Typing letters such as `chk` finds a tab named `checkout`. Esc keeps the query, the search field border turns back to `border`, and `b d w i a` set the filter again. A second Esc closes the finder.
 - With the blocked filter and a query that also matches tabs of other statuses, those tabs show below an `in other filters: N` divider, and Down skips the divider.

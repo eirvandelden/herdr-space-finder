@@ -264,6 +264,14 @@ export function groupOf(filter, query, status) {
   return query ? "other" : null;
 }
 
+/** The opening filter: the first of blocked, then done, that some tab in ws has; else all.
+ *  Counts every tab of every space given, whatever its machine.
+ * @param {SpaceInfo[]} ws spaces(), read once by the caller @returns {Filter} */
+export function openingFilter(ws) {
+  const seen = new Set(ws.flatMap((w) => w.tabs.map((c) => c.status)));
+  return ["blocked", "done"].find((f) => seen.has(f)) ?? "all";
+}
+
 /** Each space's main checkout: for a worktree space, the first main checkout of its [machine, repo]; else the space itself.
  * @template {{ g: GitAnswer }} T @param {T[]} found @returns {Map<T, T>} */
 export function mainOf(found) {
@@ -356,12 +364,12 @@ export function pickable(rows) {
 }
 
 export default class SpaceFinder extends View {
-  /** Mode filter; filter blocked when any tab is blocked, else all; query ""; this.git from the shared cache.
+  /** Mode filter; filter openingFilter(spaces()); query ""; this.git from the shared cache.
    *  Spawns `hc machine ls` and refresh(cx).
    *  @param {unknown} _props @param {Context} cx @returns {void} */
   init(_props, cx) {
     this.mode = "filter";
-    this.filter = spaces().some((w) => w.tabs.some((c) => c.status === "blocked")) ? "blocked" : "all";
+    this.filter = openingFilter(spaces());
     this.query = "";
     this.git = { ...(shared(CACHE) ?? {}) };
     this.folders = JSON.parse(JSON.stringify(shared("space-folders") ?? {}));

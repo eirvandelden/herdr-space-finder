@@ -10,6 +10,7 @@
 - **Folder header** — the row that names a folder above its trees, with `· <machine>` for a folder on another machine; the cursor cannot rest on it.
 - **Git answer** — `{ repo, linked }` for a place, or `null` when git says the place is no repository.
 - **Main checkout** — a space whose git common dir is `<toplevel>/.git`.
+- **Opening filter** — the filter the finder opens on: `blocked` when any tab on any machine is blocked, else `done` when any tab is done, else `all`.
 - **Other-filter group** — the tabs that match the query but not the filter, shown below the divider only when a query is set and the filter is not `all`.
 - **Place** — a space's machine plus its working folder (its first pane's folder, else the space's folder); the key of a git answer.
 - **Query** — the fuzzy text typed in search mode, which stays applied after Esc. Avoid: filter.
