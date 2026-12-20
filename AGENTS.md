@@ -6,7 +6,7 @@ A herdr-app mod that finds a tab fast from the keyboard. It opens as a window in
 
 ## Domain
 
-Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group. Use them in code, tests and docs.
+Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group, fragment, level, release commit, release point, backfill point. Use them in code, tests and docs.
 
 - The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
 - A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
@@ -15,6 +15,13 @@ Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, s
 - A tree goes in its main checkout's folder, and its worktree spaces follow it. `mainOf()` serves both `nest()` and `treeFolders()`, so search and grouping agree.
 - A failed or timed-out git call changes nothing. Every git call has a 5-second timeout, so a sleeping machine never stalls the finder.
 - `rows()` is the only row-building function. Key handling lives in `onKey()`.
+
+## Releases
+
+- A merge to `main` releases a version. The Release workflow (`.github/workflows/release.yml`, `script/semver/`) stamps `package.json`, `package-lock.json` and `CHANGELOG.md` in a `Release X.Y.Z` commit, tags it `X.Y.Z` (no `v`) and creates a GitHub Release.
+- A branch never bumps the version or edits `CHANGELOG.md`. It adds one fragment, `changelog.d/<branch-slug>.md`, with a `level` (format in `changelog.d/README.md`). No fragment means a patch.
+- `npm test` parses every fragment and fails on a `CHANGELOG.md` heading newer than `package.json`.
+- The `main` ruleset needs GitHub Actions as a bypass actor, or the release push fails.
 
 ## Commands
 
