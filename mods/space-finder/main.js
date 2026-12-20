@@ -5,11 +5,11 @@
 // labels as the tab bar shows them.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
-// every match shows, those outside the filter below a divider. Esc leaves it (the query
-// stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes a tab. Last rows: new
-// work (a tab here, a space on this computer or on each machine). A query that is a terminal
-// id, or the start of one (t117, vps/t5), ranks the tab that holds it first; Enter then
-// focuses that terminal. Every tab row lists its terminal ids.
+// a match shows unless it is weak (see strong()), those outside the filter below a divider.
+// Esc leaves it (the query stays), a second Esc closes. Up/Down and Enter go, ctrl+d closes
+// a tab. Last rows: new work (a tab here, a space on this computer or on each machine). A
+// query that is a terminal id, or the start of one (t117, vps/t5), ranks the tab that holds
+// it first; Enter then focuses that terminal. Every tab row lists its terminal ids.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -272,6 +272,16 @@ export function openingFilter(ws) {
   return ["blocked", "done"].find((f) => seen.has(f)) ?? "all";
 }
 
+/** The cutoff for a query: a candidate stays when it has a terminal id match, or when its fuzzy score is at least
+ *  half the best fuzzy score of all candidates. Exactly half stays. With an empty query every score is 0, so all stay.
+ * @template {{ fuzzy: number|null, id: number|null }} T
+ * @param {T[]} candidates every tab that matches, from both groups; fuzzy from score(), id the best idMatch() or null
+ * @returns {T[]} a new array in input order; the input is not changed */
+export function strong(candidates) {
+  const best = Math.max(0, ...candidates.map((c) => c.fuzzy ?? 0));
+  return candidates.filter((c) => c.id !== null || (c.fuzzy ?? 0) * 2 >= best);
+}
+
 /** Each space's main checkout: for a worktree space, the first main checkout of its [machine, repo]; else the space itself.
  * @template {{ g: GitAnswer }} T @param {T[]} found @returns {Map<T, T>} */
 export function mainOf(found) {
@@ -409,9 +419,10 @@ export default class SpaceFinder extends View {
     return Math.max(0, pickable(this.rows()).findIndex((r) => r.kind === "ctx"));
   }
 
-  /** Every tab that matches the query, one Found for EVERY space in space order, also a space with no match (an empty
-   *  ctxs keeps a main checkout available as a dimmed head above a matching worktree). Counts each match in the chip
-   *  counts before groupOf; drops a tab whose group is null; computes the agent team only for kept tabs.
+  /** Every tab that matches the query and is not a weak match, one Found for EVERY space in space order, also a
+   *  space with no match (an empty ctxs keeps a main checkout available as a dimmed head above a matching worktree).
+   *  Hides weak matches first (strong()), then counts each kept match in the chip counts before groupOf; drops a
+   *  tab whose group is null; computes the agent team only for kept tabs.
    *  @param {string} q trimmed query @returns {{ found: Found[], counts: Counts }} */
   matches(q) {
     const all = agents();
@@ -429,18 +440,26 @@ export default class SpaceFinder extends View {
     const counts = { all: 0, blocked: 0, done: 0, working: 0, idle: 0 };
     const base = spaces().map((w, index) => ({ w, index, g: this.git[where(w, ps)] ?? null }));
     const folderAt = treeFolders(base, this.folders, ps);
-    const found = base.map((p) => {
-      const { w } = p;
+    const lists = base.map((p) => {
       const folder = folderAt.get(p);
-      const ctxs = [];
-      for (const ctx of w.tabs) {
+      const candidates = [];
+      for (const ctx of p.w.tabs) {
         const mine = all.filter((a) => a.tab === ctx.id);
         const label = tabLabel(ctx, leads.get(ctx.id));
-        const fuzzy = score(q, [...(folder ? [folder.name] : []), w.name, label, ...(ctx.named ? [ctx.name] : []), ...mine.map((a) => a.program?.name ?? "")].join(" "));
+        const fuzzy = score(q, [...(folder ? [folder.name] : []), p.w.name, label, ...(ctx.named ? [ctx.name] : []), ...mine.map((a) => a.program?.name ?? "")].join(" "));
         const terms = byTab.get(ctx.id) ?? [];
         const scored = terms.map((term) => ({ term, id: idMatch(q, term.address) })).filter((x) => x.id !== null);
         if (fuzzy === null && !scored.length) continue;
         const best = scored.reduce((top, x) => (x.id > (top?.id ?? 0) ? x : top), null);
+        candidates.push({ ctx, label, mine, terms, scored, best, fuzzy, id: best?.id ?? null });
+      }
+      return { p, folder, candidates };
+    });
+    const kept = new Set(strong(lists.flatMap((l) => l.candidates)));
+    const found = lists.map(({ p, folder, candidates }) => {
+      const { w } = p;
+      const ctxs = [];
+      for (const { ctx, label, mine, terms, scored, best, fuzzy } of candidates.filter((c) => kept.has(c))) {
         const s = Math.max(fuzzy ?? 0, best?.id ?? 0);
         const hits = scored.map((x) => x.term.address);
         counts.all++;
@@ -457,7 +476,7 @@ export default class SpaceFinder extends View {
   /** The ONE row-building function. Builds each group with nest then order. Adds the filter group's trees (without a
    *  query, quiet trees fold under the earlier row); when the other-filter group has trees, a divider row and those
    *  trees; a "none" row only when both groups are empty; then the "new" and "space" rows. Puts chip counts (tabs
-   *  matching the query, before the filter) on the result as `counts`.
+   *  matching the query without weak matches, before the filter) on the result as `counts`.
    *  @returns {Row[] & { counts: Counts }} */
   rows() {
     const q = this.query.trim();

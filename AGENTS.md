@@ -6,7 +6,7 @@ A herdr-app mod that finds a tab fast from the keyboard. It opens as a window in
 
 ## Domain
 
-Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group, fragment, level, release commit, release point, backfill point. Use them in code, tests and docs.
+Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group, weak match, fragment, level, release commit, release point, backfill point. Use them in code, tests and docs.
 
 - The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
 - A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
