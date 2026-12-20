@@ -10,6 +10,12 @@ A release is a tag `X.Y.Z` and a GitHub Release that holds its section below. Th
 
 - Every merge to `main` releases a version: a `Release X.Y.Z` commit that stamps `package.json`, `package-lock.json` and `CHANGELOG.md`, a tag `X.Y.Z`, and a GitHub Release that holds its section. A branch adds a changelog fragment instead of a version bump.
 
+## 0.7.0 - 2026-12-20
+
+### Changed
+
+- A search hides a weak match: a tab with no terminal id match whose fuzzy score is under half the best fuzzy score of the query. The query `space` now shows "Herdr SpaceFinder" at the top instead of scattered matches in a folder. The chips do not count hidden tabs.
+
 ## 0.6.0 - 2026-12-20
 
 ### Changed

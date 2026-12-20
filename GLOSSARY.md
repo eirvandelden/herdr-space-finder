@@ -5,7 +5,7 @@
 - **Divider** — the row `in other filters: N` above the other-filter group; N counts its tabs, and the cursor cannot rest on it.
 - **Earlier fold** — the "earlier" row that folds quiet trees, whose spaces have no agent status.
 - **Filter** — the status one key sets: `all`, `blocked`, `done`, `working` or `idle`, matched against a tab's status. Avoid: search, query.
-- **Filter group** — the tabs that match the query and the filter; they show first.
+- **Filter group** — the tabs that match the query and the filter, without weak matches; they show first.
 - **Filter mode** — the key mode the finder opens in, in which a plain letter sets the filter.
 - **Folder** — a named set of spaces on one machine, kept by the space-folders mod; not a space's working folder, which is a path. Avoid: group.
 - **Folder header** — the row that names a folder above its trees, with `· <machine>` for a folder on another machine; the cursor cannot rest on it.
@@ -14,7 +14,7 @@
 - **Level** — `patch`, `minor` or `major`, ranked in that order; the highest level among a release's fragments sets the bump.
 - **Main checkout** — a space whose git common dir is `<toplevel>/.git`.
 - **Opening filter** — the filter the finder opens on: `blocked` when any tab on any machine is blocked, else `done` when any tab is done, else `all`.
-- **Other-filter group** — the tabs that match the query but not the filter, shown below the divider only when a query is set and the filter is not `all`.
+- **Other-filter group** — the tabs that match the query but not the filter, without weak matches, shown below the divider only when a query is set and the filter is not `all`.
 - **Place** — a space's machine plus its working folder (its first pane's folder, else the space's folder); the key of a git answer.
 - **Query** — the fuzzy text typed in search mode, which stays applied after Esc. Avoid: filter.
 - **Release commit** — a commit on `main` with subject `Release X.Y.Z` and body `[skip ci]`, made by the Release workflow.
