@@ -21,7 +21,7 @@ const quickjsError = (message) => Object.assign(new Error(message), { stack: "  
 
 test("logEntry keeps the message when the stack holds only frames", () => {
   const line = logEntry("error", "render failed", quickjsError("boom"), new Date(0));
-  assert.match(line, /ERROR render failed \| Error: boom ⏎ at <anonymous> \(main.js:2:15\)\n$/);
+  assert.match(line, /ERROR render failed \| Error: boom ⟶ at <anonymous> \(main.js:2:15\)\n$/);
 });
 
 test("logEntry does not repeat the message when the stack starts with it", () => {
@@ -38,13 +38,19 @@ test("log keeps two different errors from the same frame", async () => {
 test("logEntry keeps an entry on one line when the message has several", () => {
   const line = logEntry("error", "hc failed", quickjsError("stderr:\nno route"), new Date(0));
   assert.equal(line.split("\n").length, 2);
-  assert.match(line, /Error: stderr: ⏎ no route ⏎ at <anonymous>/);
+  assert.match(line, /Error: stderr: ⏎ no route ⟶ at <anonymous>/);
 });
 
 test("log skips a repeat whose message has several lines", async () => {
   await log("error", "hc failed", quickjsError("stderr:\nno route"));
   await log("error", "hc failed", quickjsError("stderr:\nno route"));
   assert.equal(lines().length, 1);
+});
+
+test("log keeps two errors whose messages differ after the first line", async () => {
+  await log("warn", "machine list unavailable", quickjsError("hc failed:\nstderr A"));
+  await log("warn", "machine list unavailable", quickjsError("hc failed:\nstderr B"));
+  assert.equal(lines().length, 2);
 });
 
 test("logEntry leaves the detail out when there is no error", () => {

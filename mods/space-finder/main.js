@@ -381,13 +381,15 @@ export function logEntry(level, message, error, now = new Date()) {
   return `${now.toISOString()} ${level.toUpperCase()} ${message}${errorDetail(error)}\n`;
 }
 
-/** " | Error: boom ⏎ at …": the message first, since a QuickJS stack holds only frames, then the frames, every line break turned into " ⏎ ". */
+/** " | Error: boom ⟶ at …": the message, then the stack frames after " ⟶ ". A QuickJS stack holds only frames, so the
+ *  message comes from String(error). Every line break becomes " ⏎ ", so an entry stays on one line. */
 function errorDetail(error) {
   if (error === undefined) return "";
   const text = String(error);
   const stack = String(error?.stack ?? "");
   const frames = stack.startsWith(text) ? stack.slice(text.length) : stack;
-  return ` | ${[text, frames].join("\n").split("\n").map((l) => l.trim()).filter(Boolean).join(" ⏎ ")}`;
+  const flat = (t) => t.split("\n").map((l) => l.trim()).filter(Boolean).join(" ⏎ ");
+  return ` | ${flat(text)}${frames.trim() ? ` ⟶ ${flat(frames)}` : ""}`;
 }
 
 /** The last `max` lines of a log. @param {string} text @param {number} max @returns {string} */
@@ -396,7 +398,7 @@ export function trimLog(text, max) {
   return lines.length <= max ? text : `${lines.slice(-max).join("\n")}\n`;
 }
 
-const withoutTime = (line) => line.slice(line.indexOf(" ") + 1).split(" ⏎ ")[0];
+const withoutTime = (line) => line.slice(line.indexOf(" ") + 1).split(" ⟶ ")[0];
 const lastLine = (text) => {
   const lines = text.trimEnd().split("\n");
   return lines[lines.length - 1];
