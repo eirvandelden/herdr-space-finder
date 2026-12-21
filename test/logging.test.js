@@ -16,6 +16,25 @@ test("logEntry holds the time, level, message and a one-line stack", () => {
   assert.ok(line.endsWith("\n"));
 });
 
+// QuickJS stacks hold only frames: no "Error: boom" header, unlike V8.
+const quickjsError = (message) => Object.assign(new Error(message), { stack: "    at <anonymous> (main.js:2:15)\n" });
+
+test("logEntry keeps the message when the stack holds only frames", () => {
+  const line = logEntry("error", "render failed", quickjsError("boom"), new Date(0));
+  assert.match(line, /ERROR render failed \| Error: boom ⏎ at <anonymous> \(main.js:2:15\)\n$/);
+});
+
+test("logEntry does not repeat the message when the stack starts with it", () => {
+  const error = Object.assign(new Error("boom"), { stack: "Error: boom\n    at f (main.js:1:1)" });
+  assert.equal(logEntry("error", "x", error, new Date(0)).split("Error: boom").length, 2);
+});
+
+test("log keeps two different errors from the same frame", async () => {
+  await log("error", "render failed", quickjsError("first"));
+  await log("error", "render failed", quickjsError("second"));
+  assert.equal(lines().length, 2);
+});
+
 test("logEntry leaves the detail out when there is no error", () => {
   assert.doesNotMatch(logEntry("warn", "note", undefined, new Date(0)), /\|/);
 });
