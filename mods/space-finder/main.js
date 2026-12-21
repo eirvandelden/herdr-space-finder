@@ -389,7 +389,11 @@ export function trimLog(text, max) {
 }
 
 const withoutTime = (line) => line.slice(line.indexOf(" ") + 1).split(" ⏎ ")[0];
-const sameAsLast = (before, line) => withoutTime(before.trimEnd().split("\n").at(-1)) === withoutTime(line.trimEnd());
+const lastLine = (text) => {
+  const lines = text.trimEnd().split("\n");
+  return lines[lines.length - 1];
+};
+const sameAsLast = (before, line) => withoutTime(lastLine(before)) === withoutTime(line.trimEnd());
 
 let queue = Promise.resolve();
 
@@ -656,8 +660,8 @@ export default class SpaceFinder extends View {
     let r;
     try {
       r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on: machine, timeout: GIT_TIMEOUT });
-    } catch (error) {
-      log("warn", `git call failed for ${machine ?? "this computer"} ${cwd}`, error);
+    } catch {
+      // An unreachable machine is normal, so it is not logged: every open would add one line per place.
       return;
     }
     const known = r.code === 0 || /not a git repository/i.test(r.stderr ?? "");

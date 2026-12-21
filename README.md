@@ -50,7 +50,7 @@ Herdr does not watch a symlinked mod folder. After a `git pull`, restart Herdr.
 
 ## Logs
 
-The finder writes errors and warnings to `space-finder.log` in the herdr-app folder (`~/.config/herdr-app`). The file keeps the last 200 lines. Attach it to a bug report.
+The finder writes errors and warnings to `space-finder.log` in the herdr-app folder (`~/.config/herdr-app`). The file keeps the last 200 lines. It can hold folder paths and machine names, so check it before you share it.
 
 ## Development
 

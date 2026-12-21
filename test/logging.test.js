@@ -108,12 +108,14 @@ test("a key handler that throws is logged", async () => {
   assert.match(lines().at(-1), /ERROR onKey failed/);
 });
 
-test("an unanswered git call logs a warning", async () => {
-  addSpace("s1", "one", { tabs: [["a", "idle", { active: true }]] });
-  fixture.git["|/work/one"] = "reject";
+test("an unreachable machine adds nothing to the log, however many spaces it holds", async () => {
+  addSpace("s1", "one", { machine: "mini", tabs: [["a", "idle", { active: true }]] });
+  addSpace("s2", "two", { machine: "mini", tabs: [["b", "idle"]] });
+  fixture.git["mini|/work/one"] = "reject";
+  fixture.git["mini|/work/two"] = "reject";
   await open();
   await settle();
-  assert.match(lines().join("\n"), /WARN git call failed for this computer \/work\/one \| Error: machine does not answer/);
+  assert.equal(lines().length, 0);
 });
 
 test("a machine list that fails logs a warning", async () => {
