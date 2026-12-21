@@ -557,6 +557,9 @@ export default class SpaceFinder extends View {
    *  query, quiet trees fold under the earlier row); when the other-filter group has trees, a divider row and those
    *  trees; a "none" row only when both groups are empty; then the "new" and "space" rows. Puts chip counts (tabs
    *  matching the query without weak matches, before the filter) on the result as `counts`.
+   *  Collapse rules, per group: a space that shows one tab gets one collapsed row and no space head. A tree whose main
+   *  checkout shows no tab and whose only shown worktree space shows one tab drops the dim main head; the main checkout
+   *  goes into the breadcrumb. A folder block of one row drops its folder header; the folder goes into the breadcrumb.
    *  @returns {Row[] & { counts: Counts }} */
   rows() {
     const q = this.query.trim();
