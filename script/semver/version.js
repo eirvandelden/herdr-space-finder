@@ -43,6 +43,11 @@ export class Version {
     return index === -1 ? 0 : this.#parts[index] - other.#parts[index];
   }
 
+  /** @returns {string} the major as text, the name of the major tag */
+  majorTag() {
+    return String(this.#parts[0]);
+  }
+
   /** @returns {string} */
   toString() {
     return this.#parts.join(".");

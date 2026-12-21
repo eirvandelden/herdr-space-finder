@@ -26,6 +26,10 @@ export class Level {
     this.#name = name;
   }
 
+  static PATCH = Object.freeze(new Level("patch"));
+  static MINOR = Object.freeze(new Level("minor"));
+  static MAJOR = Object.freeze(new Level("major"));
+
   /**
    * @param {Level} other
    * @returns {number}

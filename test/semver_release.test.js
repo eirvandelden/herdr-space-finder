@@ -49,3 +49,8 @@ test("Upgrading steps renumber across fragments", () => {
 test("consumed lists fragment paths", () => {
   assert.deepEqual(plan([fragment("x.md", "patch", { Fixed: "- x" })]).consumed(), ["x.md"]);
 });
+
+test("with no fragment the notes list the subjects under Changed", () => {
+  const release = Release.plan({ latest: Version.parse("1.2.3"), fragments: [], date: new Date(2026, 1, 3, 12), subjects: ["Second", "First"] });
+  assert.equal(release.notes(), "## 1.2.4 - 2026-02-03\n\n### Changed\n\n- Second\n- First\n");
+});

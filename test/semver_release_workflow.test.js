@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
 const at = (text) => workflow.indexOf(text);
@@ -24,10 +24,10 @@ test("runs on a push to main and on demand, with write access to contents", () =
 });
 
 test("the token is used only in the release step, after the checks", () => {
-  assert.equal(workflow.split("secrets.GITHUB_TOKEN").length - 1, 1);
+  assert.equal(workflow.split("github.token").length - 1, 1);
   assert.ok(at("npm ci") < at("npm run lint"));
-  assert.ok(at("npm test") < at("secrets.GITHUB_TOKEN"));
-  assert.ok(at("npm run lint") < at("secrets.GITHUB_TOKEN"));
+  assert.ok(at("npm test") < at("github.token"));
+  assert.ok(at("npm run lint") < at("github.token"));
   assert.match(workflow, /persist-credentials: false/);
 });
 
@@ -40,7 +40,7 @@ test("the checks run in their own read-only job", () => {
 
 test("the job that holds the token runs no dependency code", () => {
   const release = job("release");
-  assert.ok(release.includes("secrets.GITHUB_TOKEN"));
+  assert.ok(release.includes("github.token"));
   assert.match(release, /needs: check/);
   assert.match(release, /persist-credentials: false/);
   assert.ok(!/\bnpm\b|\bnpx\b/.test(release), "the release job runs no npm command");
@@ -56,4 +56,23 @@ test("every action is pinned to a 40-hex SHA", () => {
 test("the release pushes through the script, which pushes atomically", () => {
   assert.match(workflow, /node script\/semver\/bin\/release\.js/);
   assert.match(readFileSync(new URL("../script/semver/repository.js", import.meta.url), "utf8"), /"push", "--atomic"/);
+});
+
+test("the token reaches git only through a masked extraheader", () => {
+  assert.ok(!workflow.includes("git remote set-url"), "no set-url");
+  assert.ok(workflow.includes("::add-mask::${auth}"));
+  assert.ok(workflow.includes("GIT_CONFIG_VALUE_0"));
+  assert.ok(workflow.includes('GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"'));
+  assert.ok(at("::add-mask::") < at("GIT_CONFIG_VALUE_0"));
+});
+
+test("the semver code needs node: modules only", () => {
+  const directory = new URL("../script/semver/", import.meta.url);
+  const files = [...readdirSync(directory), ...readdirSync(new URL("bin/", directory)).map((name) => `bin/${name}`)].filter((name) => name.endsWith(".js"));
+  files.forEach((name) => {
+    const source = readFileSync(new URL(name, directory), "utf8");
+    for (const match of source.matchAll(/^(?:import|export)\b[^;]*?from "([^"]+)"/gm)) {
+      assert.match(match[1], /^(node:|\.\.?\/)/, `${name} imports ${match[1]}`);
+    }
+  });
 });
