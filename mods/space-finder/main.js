@@ -2,7 +2,7 @@
 // (Apache-2.0, see LICENSE-APACHE); this copy is changed: modal keys, filter chips, fuzzy
 // search, worktree spaces nested under their main checkout, terminal ids, the folders of the
 // space-folders mod (headers, folder names in search, folder colors; read once at open), and tab
-// labels as the tab bar shows them.
+// labels as the tab bar shows them, and a space that shows one tab as one collapsed row.
 //
 // Opens in filter mode: b blocked, d done, w working, i idle, a all. "/" starts a search:
 // a match shows unless it is weak (see strong()), those outside the filter below a divider.
@@ -127,12 +127,20 @@ export function folderOf(s, { list, of }, ps) {
  *   folder: the folder of the space's tree */
 /** @typedef {{ main: Found, kids: Found[], members: Found[], best: number, blocked: boolean, busy: boolean }} Tree */
 /** @typedef {{ folder: Folder|null, machine: string|null, trees: Tree[] }} Block  folder null: that machine's trees in no folder */
+/** @typedef {{ f: Folder, machine: string|null }} FolderCrumb  a folder whose header dropped
+ *  @typedef {{ tree: ""|"├─"|"└─", folder: FolderCrumb|null, crumb: string[], color: string|null }} Collapsed
+ *   tree: the tree glyph at depth 1, else ""; crumb: space names, main checkout first when its head dropped, the row's own
+ *   space last; color: the tree's folder color (as a space head's `color`), null = the space color */
 /** @typedef {{ kind: "head", w: SpaceInfo, depth: 0|1, tree: ""|"├─"|"└─", dim: boolean, folder: boolean, color: string|null }
  *   | { kind: "folder", f: Folder, machine: string|null }
  *   | { kind: "ctx", w: SpaceInfo, ctx: TabInfo, label: string, mine: AgentInfo[], team: number, depth: 0|1, s: number,
- *       terms: TabTerminal[], hits: string[], focus: string|null, folder: boolean }
+ *       terms: TabTerminal[], hits: string[], focus: string|null, folder: boolean,
+ *       collapsed: Collapsed|null }  collapsed null: a plain tab row under a space head
  *   | { kind: "earlier", count: number } | { kind: "divider", count: number } | { kind: "none", filter: Filter, query: string }
  *   | { kind: "new" } | { kind: "space", machine: string|null }} Row */
+
+/** @param {Folder} f @param {string|null} machine @returns {string} "Work", or "Work · vps" for a folder on another machine */
+const folderLabel = (f, machine) => (machine ? `${f.name} · ${machine}` : f.name);
 
 const FILTERS = [
   ["b", "blocked"],
@@ -560,17 +568,29 @@ export default class SpaceFinder extends View {
     const add = (t, folder) => {
       const color = folder?.color || null;
       const head = { folder: Boolean(folder), color };
-      out.push({ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length, ...head });
-      for (const c of t.main.ctxs) out.push({ kind: "ctx", ...c, depth: 0, folder: head.folder });
+      const tabs = (f, depth) => f.ctxs.map((c) => ({ kind: "ctx", ...c, depth, folder: head.folder, collapsed: null }));
+      const solo = (f, depth, tree, crumb) => ({ kind: "ctx", ...f.ctxs[0], depth, folder: head.folder, collapsed: { tree, folder: null, crumb, color } });
       const shown = t.kids.filter((k) => k.ctxs.length);
-      shown.forEach((k, n) => {
-        out.push({ kind: "head", w: k.w, depth: 1, tree: n === shown.length - 1 ? "└─" : "├─", dim: false, ...head });
-        for (const c of k.ctxs) out.push({ kind: "ctx", ...c, depth: 1, folder: head.folder });
-      });
+      const only = shown.length === 1 && shown[0].ctxs.length === 1 ? shown[0] : null;
+      if (!t.main.ctxs.length && only) return [solo(only, 0, "", [t.main.w.name, only.w.name])];
+      const top = t.main.ctxs.length === 1
+        ? [solo(t.main, 0, "", [t.main.w.name])]
+        : [{ kind: "head", w: t.main.w, depth: 0, tree: "", dim: !t.main.ctxs.length, ...head }, ...tabs(t.main, 0)];
+      return top.concat(shown.flatMap((k, n) => {
+        const tree = n === shown.length - 1 ? "└─" : "├─";
+        if (k.ctxs.length === 1) return [solo(k, 1, tree, [k.w.name])];
+        return [{ kind: "head", w: k.w, depth: 1, tree, dim: false, ...head }, ...tabs(k, 1)];
+      }));
     };
     const emit = (list) => folderBlocks(list, this.folders, q).forEach((b) => {
+      const block = b.trees.flatMap((t) => add(t, b.folder));
+      if (b.folder && block.length === 1) {
+        const [row] = block;
+        out.push({ ...row, folder: false, collapsed: { ...row.collapsed, folder: { f: b.folder, machine: b.machine } } });
+        return;
+      }
       if (b.folder) out.push({ kind: "folder", f: b.folder, machine: b.machine });
-      b.trees.forEach((t) => add(t, b.folder));
+      out.push(...block);
     });
     const busy = trees.filter((t) => q || t.busy);
     const quiet = trees.filter((t) => !q && !t.busy);
@@ -696,6 +716,32 @@ export default class SpaceFinder extends View {
     return div().w(12).flex_none().text_color(t[st] ?? t.dim).child(st === "idle" ? "○" : st ? "●" : "·");
   }
 
+  /** The 18px space avatar: the leading emoji or first letter, white on `color` when set, else the space color.
+   *  @param {any} t theme @param {SpaceInfo} w @param {string|null} color a folder color, or null @returns {any} */
+  avatar(t, w, color) {
+    return h_flex().size(18).rounded(5).bg(color ? ink(t, color) : spaceColor(t, w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(w.name));
+  }
+
+  /** A plain tab row: the status glyph. A collapsed row: the tree glyph (when set), the status glyph,
+   *  the avatar, the breadcrumb, then a dim "·".
+   *  @param {any} t theme @param {Row} r a "ctx" row @returns {any[]} */
+  lead(t, r) {
+    const glyph = this.glyph(t, r.ctx.status);
+    const c = r.collapsed;
+    if (!c) return [glyph];
+    const text = [...(c.folder ? [folderLabel(c.folder.f, c.folder.machine)] : []), ...c.crumb].join(" › ");
+    const crumb = h_flex().flex_1().min_w(0).overflow_hidden().gap(6).items_center().text_color(t.dim)
+      .when(Boolean(c.folder), (el) => el.child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(c.folder.f.color ? ink(t, c.folder.f.color) : t.dim)))
+      .child(div().min_w(0).truncate().child(text));
+    return [
+      ...(c.tree ? [div().text_color(t.dim).child(c.tree)] : []),
+      glyph,
+      this.avatar(t, r.w, c.color),
+      crumb,
+      div().text_color(t.dim).child("·"),
+    ];
+  }
+
   /** A tab's terminal ids, dim; the ids the query matches, bright. Does not shrink, so the tab label truncates first.
    *  @param {any} t theme @param {Row} r a "ctx" row */
   idLabel(t, r) {
@@ -758,7 +804,7 @@ export default class SpaceFinder extends View {
           .text_color(t.dim)
           .when(r.dim, (el) => el.opacity(0.5))
           .when(Boolean(r.tree), (el) => el.child(div().text_color(t.dim).child(r.tree)))
-          .child(h_flex().size(18).rounded(5).bg(r.color ? ink(t, r.color) : spaceColor(t, r.w)).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child(spaceAvatar(r.w.name)))
+          .child(this.avatar(t, r.w, r.color))
           .child(r.w.name);
       }
       if (r.kind === "folder") {
@@ -772,7 +818,7 @@ export default class SpaceFinder extends View {
           .font_semibold()
           .text_color(t.dim)
           .child(svg("mods/workspace-chrome/folder.svg").size(14).flex_none().text_color(r.f.color ? ink(t, r.f.color) : t.dim))
-          .child(r.machine ? `${r.f.name} · ${r.machine}` : r.f.name);
+          .child(folderLabel(r.f, r.machine));
       }
       if (r.kind === "none") {
         const text = r.query ? "No tabs match" : r.filter === "all" ? "No tabs" : `No ${r.filter} tabs`;
@@ -841,7 +887,7 @@ export default class SpaceFinder extends View {
         .when(on, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => this.go(r, cx))
-        .child(this.glyph(t, r.ctx.status))
+        .children(this.lead(t, r))
         .child(div().flex_1().truncate().text_color(t.foreground).when(here, (d) => d.font_semibold()).child(r.label))
         .when(r.ctx.status === "blocked", (el) => el.child(div().text_size(11).text_color(t.blocked).child("needs you")))
         .when(r.ctx.status === "done", (el) => el.child(div().text_size(11).text_color(t.done).child("finished")))

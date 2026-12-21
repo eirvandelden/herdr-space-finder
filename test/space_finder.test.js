@@ -15,7 +15,7 @@ test("opens on the blocked filter with the cursor on the blocked tab", async () 
   const { finder } = await open();
   assert.equal(finder.mode, "filter");
   assert.equal(finder.filter, "blocked");
-  assert.deepEqual(headers(finder), ["space-finder"]);
+  assert.deepEqual(headers(finder), []);
   assert.deepEqual(labels(finder), ["claude"]);
   assert.equal(selected(finder).ctx.name, "claude");
   assert.ok(!finder.rows().some((r) => r.kind === "divider"));
@@ -141,9 +141,9 @@ test("letters type into the query in search mode", async () => {
 });
 
 function worktreePair({ blocked } = {}) {
-  addSpace("s1", "dotfiles", { tabs: [["main", "working"]] });
+  addSpace("s1", "dotfiles", { tabs: [["main", "working"], ["main2", "working"]] });
   addSpace("s2", "journal", { tabs: [["shell", "working"]] });
-  addSpace("s3", "dotfiles-wt", { tabs: [["wt", blocked ? "blocked" : "working"]] });
+  addSpace("s3", "dotfiles-wt", { tabs: [["wt", blocked ? "blocked" : "working"], ["wt2", blocked ? "blocked" : "working"]] });
   gitAnswer({ cwd: "/work/dotfiles" });
   gitAnswer({ cwd: "/work/journal" });
   gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/dotfiles/.git" });
@@ -152,7 +152,7 @@ function worktreePair({ blocked } = {}) {
 test("a worktree space nests under its main checkout", async () => {
   worktreePair();
   const { finder } = await open();
-  assert.deepEqual(shape(finder), ["0:dotfiles", "  main", "1:dotfiles-wt", "  wt", "0:journal", "  shell"]);
+  assert.deepEqual(shape(finder), ["0:dotfiles", "  main", "  main2", "1:dotfiles-wt", "  wt", "  wt2", "0:journal · shell"]);
   assert.equal(finder.rows().find((r) => r.kind === "head" && r.depth === 1).tree, "└─");
 });
 
@@ -160,7 +160,7 @@ test("a main checkout without matches shows dimmed above a matching worktree", a
   worktreePair({ blocked: true });
   const { finder } = await open();
   assert.equal(finder.filter, "blocked");
-  assert.deepEqual(shape(finder), ["0:dotfiles (dim)", "1:dotfiles-wt", "  wt"]);
+  assert.deepEqual(shape(finder), ["0:dotfiles (dim)", "1:dotfiles-wt", "  wt", "  wt2"]);
   assert.equal(selected(finder).ctx.name, "wt");
 });
 
@@ -172,7 +172,7 @@ test("remote worktrees nest on their machine", async () => {
   gitAnswer({ cwd: "/srv/app", machine: "mini" });
   gitAnswer({ cwd: "/srv/app-wt", machine: "mini", common: "/srv/app/.git" });
   const { finder } = await open();
-  assert.deepEqual(shape(finder), ["0:app", "  local", "0:app-remote", "  remote", "1:app-remote-wt", "  wt"]);
+  assert.deepEqual(shape(finder), ["0:app · local", "0:app-remote · remote", "1:app-remote-wt · wt"]);
   const asked = calls.exec.filter((c) => c.on === "mini").map((c) => c.cwd);
   assert.deepEqual(asked, ["/srv/app", "/srv/app-wt"]);
 });
@@ -183,7 +183,7 @@ test("an unreachable machine shows its spaces flat without a cached answer", asy
   fixture.git["mini|/srv/app"] = "reject";
   fixture.git["mini|/srv/app-wt"] = "reject";
   const { finder } = await open();
-  assert.deepEqual(shape(finder), ["0:app-remote", "  remote", "0:app-remote-wt", "  wt"]);
+  assert.deepEqual(shape(finder), ["0:app-remote · remote", "0:app-remote-wt · wt"]);
 });
 
 test("a second opening nests from the shared cache before git answers", async () => {
@@ -196,7 +196,7 @@ test("a second opening nests from the shared cache before git answers", async ()
   const cx = fakeCx();
   const finder = new SpaceFinder();
   finder.init({}, cx);
-  assert.deepEqual(shape(finder).slice(0, 4), ["0:dotfiles", "  main", "1:dotfiles-wt", "  wt"]);
+  assert.deepEqual(shape(finder).slice(0, 6), ["0:dotfiles", "  main", "  main2", "1:dotfiles-wt", "  wt", "  wt2"]);
 });
 
 test("a changed git answer does not move rows while open", async () => {
@@ -334,13 +334,13 @@ test("a query shows tabs outside the filter below a divider", async () => {
   assert.equal(finder.filter, "blocked");
   search(finder, cx, "chk");
   assert.equal(finder.mode, "filter");
-  assert.deepEqual(layout(finder), ["head:alpha", "ctx:checkout-fix", "divider:2", "head:beta", "ctx:chk-notes", "ctx:checkout"]);
+  assert.deepEqual(layout(finder), ["ctx:checkout-fix", "divider:2", "head:beta", "ctx:chk-notes", "ctx:checkout"]);
   press(finder, cx, "a");
-  assert.deepEqual(layout(finder), ["head:beta", "ctx:chk-notes", "ctx:checkout", "head:alpha", "ctx:checkout-fix"]);
+  assert.deepEqual(layout(finder), ["head:beta", "ctx:chk-notes", "ctx:checkout", "ctx:checkout-fix"]);
   press(finder, cx, "d");
-  assert.deepEqual(layout(finder), ["divider:3", "head:beta", "ctx:chk-notes", "ctx:checkout", "head:alpha", "ctx:checkout-fix"]);
+  assert.deepEqual(layout(finder), ["divider:3", "head:beta", "ctx:chk-notes", "ctx:checkout", "ctx:checkout-fix"]);
   press(finder, cx, "b");
-  assert.equal(layout(finder)[2], "divider:2");
+  assert.equal(layout(finder)[1], "divider:2");
 });
 
 test("an empty filter group starts with the divider", async () => {
@@ -378,22 +378,22 @@ test("nothing matches says No tabs match and shows no divider", async () => {
 });
 
 test("a space with matches in both groups shows its head in each", async () => {
-  addSpace("s1", "space-finder", { tabs: [["checkout-a", "blocked"], ["checkout-b", "idle"]] });
+  addSpace("s1", "space-finder", { tabs: [["checkout-a", "blocked"], ["checkout-c", "blocked"], ["checkout-b", "idle"], ["checkout-d", "idle"]] });
   const { finder, cx } = await open();
   search(finder, cx, "checkout");
-  assert.deepEqual(layout(finder), ["head:space-finder", "ctx:checkout-a", "divider:1", "head:space-finder", "ctx:checkout-b"]);
+  assert.deepEqual(layout(finder), ["head:space-finder", "ctx:checkout-a", "ctx:checkout-c", "divider:2", "head:space-finder", "ctx:checkout-b", "ctx:checkout-d"]);
 });
 
 test("a worktree space nests inside the other-filter group", async () => {
   addSpace("s1", "dotfiles", { tabs: [["main", "working"]] });
-  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "blocked"]] });
+  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "blocked"], ["wt2", "blocked"]] });
   gitAnswer({ cwd: "/work/dotfiles" });
   gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/dotfiles/.git" });
   const { finder, cx } = await open();
   press(finder, cx, "w");
   search(finder, cx, "dotfiles");
-  assert.deepEqual(shape(finder), ["0:dotfiles", "  main", "0:dotfiles (dim)", "1:dotfiles-wt", "  wt"]);
-  assert.deepEqual(layout(finder), ["head:dotfiles", "ctx:main", "divider:1", "head:dotfiles", "head:dotfiles-wt", "ctx:wt"]);
+  assert.deepEqual(shape(finder), ["0:dotfiles · main", "0:dotfiles (dim)", "1:dotfiles-wt", "  wt", "  wt2"]);
+  assert.deepEqual(layout(finder), ["ctx:main", "divider:2", "head:dotfiles", "head:dotfiles-wt", "ctx:wt", "ctx:wt2"]);
 });
 
 test("the divider renders its count and Up and Down skip it", async () => {
@@ -537,7 +537,7 @@ test("a terminal id match outside the filter shows below the divider", async () 
   const { finder, cx } = await open();
   assert.equal(finder.filter, "blocked");
   search(finder, cx, "t117");
-  assert.deepEqual(layout(finder), ["divider:1", "head:alpha", "ctx:build"]);
+  assert.deepEqual(layout(finder), ["divider:1", "ctx:build"]);
   assert.equal(finder.rows().counts.idle, 1);
   assert.equal(finder.rows().counts.all, 1);
 });
@@ -551,7 +551,7 @@ test("a terminal id in a worktree space ranks its whole tree first", async () =>
   gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/dotfiles/.git" });
   const { finder, cx } = await open();
   search(finder, cx, "t117");
-  assert.deepEqual(layout(finder), ["head:dotfiles", "head:dotfiles-wt", "ctx:feature", "head:journal", "ctx:t117-notes"]);
+  assert.deepEqual(layout(finder), ["ctx:feature", "ctx:t117-notes"]);
 });
 
 const CLAUDE = { key: "claude", name: "Claude Code", agent: true, shell: false };
