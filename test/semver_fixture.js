@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { Shell } from "../script/semver/shell.js";
 
-const INHERITED = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"];
 const made = [];
 
 process.on("exit", () => made.forEach((path) => rmSync(path, { recursive: true, force: true })));
@@ -21,11 +20,12 @@ export function tempFile(text, name = "fragment.md") {
   return path;
 }
 
-/** The environment every fixture git process runs with: no global config, no inherited repository. */
+/** The environment every fixture git process runs with: no global config, no inherited GIT_ variable, no GITHUB_ACTIONS. */
 export function cleanEnv() {
-  const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(tempDir(), "gitconfig") };
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_") && name !== "GITHUB_ACTIONS"));
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  env.GIT_CONFIG_GLOBAL = join(tempDir(), "gitconfig");
   writeFileSync(env.GIT_CONFIG_GLOBAL, "");
-  INHERITED.forEach((name) => delete env[name]);
   return env;
 }
 
@@ -94,6 +94,16 @@ export class Fixture {
 
   mergeFragment(name, level, section = "### Added\n\n- something new") {
     return this.merge(`Add ${name}`, { [`changelog.d/${name}.md`]: `---\nlevel: ${level}\n---\n\n${section}\n` });
+  }
+
+  /** A topic branch off the current one, checked out. */
+  branch(name) {
+    this.git("checkout", "-q", "-b", name);
+  }
+
+  /** Deletes a tracked file in the working tree. */
+  remove(path) {
+    rmSync(join(this.root, path), { force: true });
   }
 
   /** Another clone pushes a commit to origin's main, so a push from this clone is rejected. */

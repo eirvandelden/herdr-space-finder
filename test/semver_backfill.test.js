@@ -19,9 +19,9 @@ test("tags each untagged version at the merge that first holds it, then releases
   assert.equal(fixture.originGit("rev-parse", "1.1.1^{commit}"), second);
   assert.equal(fixture.originGit("rev-parse", "1.2.0^{commit}"), fixture.originGit("rev-parse", "main"));
   assert.deepEqual(fixture.created.map((call) => call.tag), ["1.1.0", "1.1.1", "1.2.0"]);
-  assert.equal(fixture.created[0].notes, "## 1.1.0 - 2026-01-02\n\n### Added\n\n- first change");
-  assert.equal(fixture.created[1].notes, "## 1.1.1 - 2026-01-02\n\n### Added\n\n- second change");
-  assert.match(fixture.created[2].notes, /^## 1\.2\.0 - 2026-02-03\n\n### Added\n\n- something new$/);
+  assert.equal(fixture.created[0].notes, "### Added\n\n- first change");
+  assert.equal(fixture.created[1].notes, "### Added\n\n- second change");
+  assert.match(fixture.created[2].notes, /^### Added\n\n- something new$/);
 });
 
 test("a second run after the backfill releases nothing", () => {

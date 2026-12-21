@@ -11,6 +11,7 @@ const TAGS = "[0-9]*.[0-9]*.[0-9]*";
 const RELEASE_SUBJECT = /^Release (\d+\.\d+\.\d+)$/;
 const FRAGMENTS = "changelog.d";
 const NO_HOOKS = "core.hooksPath=/dev/null";
+const UNQUOTED = "core.quotepath=false";
 
 function lines(text) {
   return text.split("\n").map((line) => line.trim()).filter(Boolean);
@@ -51,14 +52,23 @@ export class Repository {
 
   /** @returns {boolean} */
   isUnreleased() {
-    const last = this.#releasePoints().at(-1);
-    return last ? Number(this.#git("rev-list", "--count", `${last[0]}..HEAD`)) > 0 : true;
+    return this.#unreleasedSince(this.#lastPoint());
   }
 
   /** @returns {Version} */
   latestVersion() {
     const current = Stamp.versionIn(readFileSync(join(this.#root, Stamp.VERSION_PATH), "utf8"));
-    return highest([current, ...lines(this.#git("tag", "--list", TAGS))].map(parse).filter(Boolean));
+    return highest([current, ...this.#mergedTags()].map(parse).filter(Boolean));
+  }
+
+  /**
+   * Every commit subject after a release point, newest first.
+   * @param {string | null} point a release point sha, or null for the whole history
+   * @returns {string[]}
+   */
+  subjectsSince(point) {
+    const range = point ? [`${point}..HEAD`] : [];
+    return lines(this.#git("log", "--format=%s", ...range));
   }
 
   /** @returns {Fragment[]} */
@@ -74,8 +84,9 @@ export class Repository {
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       this.#refresh();
       this.reconcile();
-      if (!this.isUnreleased()) return null;
-      const version = this.#attempt();
+      const point = this.#lastPoint();
+      if (!this.#unreleasedSince(point)) return null;
+      const version = this.#attempt(this.subjectsSince(point));
       if (version) return this.#released(version);
     }
     throw new Shell.Failed(`the release push was rejected ${ATTEMPTS} times; the last refusal: ${this.#lastRefusal}`);
@@ -87,10 +98,42 @@ export class Repository {
     const released = this.#published();
     const newest = points.findLastIndex(([, version]) => released.includes(version.toString()));
     points.slice(newest + 1).forEach(([sha, version]) => this.#repair(sha, version));
+    this.#moveMajorTags();
   }
 
   #git(...args) {
-    return this.#runner.call(["git", "-c", NO_HOOKS, ...args]);
+    return this.#runner.call(["git", "-c", NO_HOOKS, "-c", UNQUOTED, ...args]);
+  }
+
+  #lastPoint() {
+    return this.#releasePoints().at(-1)?.[0] ?? null;
+  }
+
+  #unreleasedSince(point) {
+    return point ? Number(this.#git("rev-list", "--count", `${point}..HEAD`)) > 0 : true;
+  }
+
+  // The versions on this branch: a tag on another branch never counts.
+  #mergedTags() {
+    return lines(this.#git("tag", "--merged", "HEAD", "--list", TAGS));
+  }
+
+  // Each major's bare tag follows the newest release of that major.
+  #moveMajorTags() {
+    const newest = new Map();
+    for (const version of this.#mergedTags().map(parse).filter(Boolean)) {
+      const top = newest.get(version.majorTag());
+      if (!top || version.compare(top) > 0) newest.set(version.majorTag(), version);
+    }
+    newest.forEach((version) => this.#moveMajorTag(version, true));
+  }
+
+  #moveMajorTag(version, onlyWhenStale) {
+    const major = version.majorTag();
+    const commit = this.#git("rev-parse", `refs/tags/${version}^{commit}`).trim();
+    if (onlyWhenStale && this.#remoteCommit(major) === commit) return;
+    this.#git("tag", "-f", major, version.toString());
+    this.#git("push", "--force", "origin", `refs/tags/${major}`);
   }
 
   // Oldest first: [sha, Version] of every release point, one per version. A release commit wins.
@@ -111,7 +154,7 @@ export class Repository {
   }
 
   #backfillCommits() {
-    const tagged = lines(this.#git("tag", "--list", TAGS)).map(parse).filter(Boolean);
+    const tagged = this.#mergedTags().map(parse).filter(Boolean);
     const newest = tagged.length ? highest(tagged) : null;
     const known = new Set(tagged.map(String));
     const wanted = this.#changelogVersions().filter(
@@ -143,25 +186,26 @@ export class Repository {
   }
 
   #fragmentPaths() {
-    const listed = lines(this.#git("ls-files", FRAGMENTS)).filter((path) => path.endsWith(".md"));
+    const listed = lines(this.#git("ls-files", FRAGMENTS)).filter((path) => path !== `${FRAGMENTS}/README.md`);
+    listed.forEach((path) => Fragment.refuseMisplaced(path, FRAGMENTS));
     return listed
-      .filter((path) => path !== `${FRAGMENTS}/README.md`)
       .map((path) => [this.#addedAt(path), path])
       .sort((left, right) => left[0] - right[0] || (left[1] < right[1] ? -1 : 1))
       .map(([, path]) => path);
   }
 
   #addedAt(path) {
-    return Number(lines(this.#git("log", "--diff-filter=A", "--format=%ct", "--", path)).at(-1) ?? 0);
+    return Number(lines(this.#git("log", "--diff-filter=A", "--format=%ct", "--", path)).at(0) ?? 0);
   }
 
   #refresh() {
-    this.#git("fetch", "origin", this.#branch, "--tags");
+    this.#git("fetch", "--force", "origin", this.#branch, "--tags");
     this.#git("reset", "--hard", `origin/${this.#branch}`);
+    this.#git("clean", "-fdq");
   }
 
   #published() {
-    const output = this.#runner.call(["gh", "release", "list", "--limit", "200", "--json", "tagName", "--jq", ".[].tagName"]);
+    const output = this.#runner.call(["gh", "release", "list", "--limit", "1000", "--json", "tagName", "--jq", ".[].tagName"]);
     return lines(output);
   }
 
@@ -186,15 +230,17 @@ export class Repository {
     this.#runner.call(["gh", "release", "create", tag, "--verify-tag", "--title", tag, "--notes", notes]);
   }
 
+  // The CHANGELOG section without its heading line; the release title is the tag.
   #section(changelog, version) {
     const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const pattern = new RegExp("^## " + escaped + " - [\\s\\S]*?(?=^## |(?![\\s\\S]))", "m");
-    return (pattern.exec(changelog)?.[0] ?? "").trim();
+    const pattern = new RegExp("^## " + escaped + " - [^\\n]*\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))", "m");
+    const body = (pattern.exec(changelog)?.[1] ?? "").trim();
+    return body === "" ? `Release ${version}` : body;
   }
 
-  #attempt() {
+  #attempt(subjects) {
     try {
-      const release = Release.plan({ latest: this.latestVersion(), fragments: this.fragments(), date: this.#clock() });
+      const release = Release.plan({ latest: this.latestVersion(), fragments: this.fragments(), date: this.#clock(), subjects });
       this.#commit(release);
       return this.#isPushed(release.version) ? release.version : this.#rollback();
     } catch (error) {
@@ -226,16 +272,23 @@ export class Repository {
     if (stray.length) throw new Shell.Failed(`the release commit would hold ${stray.join(", ")}`);
   }
 
+  // False only when origin refuses the branch as "fetch first" or "non-fast-forward": a lost race, retried.
+  // Any other failure is thrown, so the run stops on the first attempt.
   #isPushed(version) {
+    this.#git("update-ref", `refs/tags/${version}`, "HEAD");
     try {
-      this.#git("update-ref", `refs/tags/${version}`, "HEAD");
       this.#git("push", "--atomic", "origin", `HEAD:refs/heads/${this.#branch}`, `refs/tags/${version}`);
       return true;
     } catch (error) {
-      if (!(error instanceof Shell.Failed)) throw error;
+      if (!(error instanceof Shell.Failed) || !this.#isLostRace(error.message)) throw error;
       this.#lastRefusal = error.message;
       return false;
     }
+  }
+
+  #isLostRace(message) {
+    const branch = this.#branch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`^\\s*!\\s+\\[rejected\\]\\s+\\S+ -> ${branch} \\((fetch first|non-fast-forward)\\)\\s*$`, "m").test(message);
   }
 
   #rollback() {
@@ -246,7 +299,9 @@ export class Repository {
     return null;
   }
 
+  // After the atomic push and outside every catch: a refused major tag push fails the run, and the next reconcile repairs it.
   #released(version) {
+    this.#moveMajorTag(version, false);
     this.#createRelease(version.toString(), this.#git("rev-parse", "HEAD").trim());
     return version;
   }
