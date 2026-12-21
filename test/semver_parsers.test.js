@@ -25,6 +25,20 @@ test("sharedWrites skips reads and comments", () => {
   assert.deepEqual(Parsers.sharedWrites(text), {});
 });
 
+test("sharedWrites reads a key on the line after setShared(", () => {
+  const text = 'setShared(\n  "space.colors",\n  kept,\n);\nsetShared(\n  CACHE,\n  value,\n);\nconst CACHE = "space-finder.git";';
+  assert.deepEqual(Parsers.sharedWrites(text), { "shared:space.colors": "", "shared:space-finder.git": "" });
+});
+
+test("sharedWrites skips a comment after code on the line", () => {
+  const text = 'save(); // setShared("old", 1)\nsetShared("url", "http://x"); // setShared("gone", 1)';
+  assert.deepEqual(Parsers.sharedWrites(text), { "shared:url": "" });
+});
+
+test("sharedWrites resolves only constants the text defines", () => {
+  assert.deepEqual(Parsers.sharedWrites("setShared(toString, 1);"), { "unparsed:setShared(toString)": "" });
+});
+
 test("layoutOptions reads options, choices and defaults", () => {
   const text = JSON.stringify({ options: { gaps: { kind: "choice", default: "off", choices: [{ value: "off" }, { value: "4" }] } } });
   assert.deepEqual(Parsers.layoutOptions(text), { "option:gaps": "choice", "default:gaps": "off", "option:gaps=off": "", "option:gaps=4": "" });

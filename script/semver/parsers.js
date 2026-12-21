@@ -22,10 +22,24 @@ function firstArgument(rest) {
   return rest.trim();
 }
 
+// A line up to a `//` comment that sits outside a string.
+function code(line) {
+  let quote = null;
+  for (let at = 0; at < line.length; at += 1) {
+    const char = line[at];
+    if (quote) {
+      if (char === "\\") at += 1;
+      else if (char === quote) quote = null;
+    } else if ("\"'`".includes(char)) quote = char;
+    else if (char === "/" && line[at + 1] === "/") return line.slice(0, at);
+  }
+  return line;
+}
+
 function sharedKey(argument, names) {
   const literal = /^(["'])([^"']*)\1$/.exec(argument);
   if (literal) return `shared:${literal[2]}`;
-  if (argument in names) return `shared:${names[argument]}`;
+  if (Object.hasOwn(names, argument)) return `shared:${names[argument]}`;
   return `unparsed:setShared(${argument})`;
 }
 
@@ -52,18 +66,17 @@ export const Parsers = Object.freeze({
 
   /**
    * "shared:<key>" for each setShared("<key>", …) call, or setShared(NAME, …) with a top-level `const NAME = "<key>"`;
-   * any other first argument is "unparsed:setShared(<arg>)". Comment lines are skipped; shared(…) reads are no fact.
+   * any other first argument is "unparsed:setShared(<arg>)". The key may sit on a later line. Comments are skipped;
+   * shared(…) reads are no fact.
    * @param {string} text
    * @returns {Object<string, string>}
    */
   sharedWrites(text) {
     const names = constants(text);
+    const source = text.split("\n").filter((line) => !COMMENT.test(line)).map(code).join("\n");
     const facts = {};
-    for (const line of text.split("\n")) {
-      if (COMMENT.test(line)) continue;
-      for (const match of line.matchAll(/\bsetShared\(/g)) {
-        facts[sharedKey(firstArgument(line.slice(match.index + match[0].length)), names)] = "";
-      }
+    for (const match of source.matchAll(/\bsetShared\(/g)) {
+      facts[sharedKey(firstArgument(source.slice(match.index + match[0].length)), names)] = "";
     }
     return facts;
   },
