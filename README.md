@@ -7,7 +7,8 @@ Find the tab that needs you, from the keyboard. A mod for the [Herdr](https://he
 - **Status filters.** `b` blocked, `d` done, `w` working, `i` idle, `a` all. Each chip shows how many tabs it holds. The finder opens on blocked when a tab needs you, else on done when a tab has finished, else on all.
 - **Fuzzy search.** `/` starts a search: `chk` finds `checkout`. Every tab that matches shows, except a weak match (a fuzzy score under half the best; a terminal id match is never weak): those under the filter first, the rest below an `in other filters: N` divider. Esc keeps the query, and a filter key picks which matches come first.
 - **Terminal ids.** Type `t117`, or the start of it, such as `t11`: the tab that holds that terminal comes first, and Enter lands in that terminal. A machine prefix works too (`vps/t51`). Every tab row lists its terminal ids, and the ids your query matches show bright.
-- **Folders.** When the space-folders mod runs, trees show under its folder headers, in the sidebar's order, in the folder's color. `work` finds every tab in the Work folder. Without space-folders nothing changes.
+- **Folders.** When the space-folders mod runs, trees show under its folder headers (a folder with one row has none), in the sidebar's order, in the folder's color. `work` finds every tab in the Work folder. Without space-folders nothing changes.
+- **One tab, one row.** A space that shows one tab takes one row: its avatar, a breadcrumb such as `MySetup › Dotfiles › semicolon-space-key`, then the tab label. A space with two or more tabs keeps its head.
 - **Worktrees under their repo.** A worktree space sits under its main checkout's space, also on a connected machine.
 
 | Blocked first | Search, with a worktree nested |
