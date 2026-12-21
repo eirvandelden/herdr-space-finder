@@ -8,6 +8,10 @@ const empty = () => ({
   // exec answers, keyed `${machine ?? ""}|${cwd}`: { stdout, code } to answer, "reject" to throw, "hang" to never settle
   git: {},
   machines: [],
+  // log file: files by path, `checking` while herdr-app check runs, `writeFails` to make every write reject
+  files: {},
+  checking: false,
+  writeFails: false,
 });
 
 export const fixture = empty();
@@ -50,4 +54,14 @@ export function exec(command, args = [], options = {}) {
   if (answer === "hang") return new Promise(() => {});
   if (answer === undefined || answer === "reject") return Promise.reject(new Error("machine does not answer"));
   return Promise.resolve({ code: 0, stderr: "", ...answer });
+}
+
+export const appHome = () => "/app";
+export const checking = () => fixture.checking;
+export const readTextFile = async (path) => fixture.files[path] ?? null;
+export async function writeTextFile(path, text, expected) {
+  if (fixture.writeFails) throw new Error("disk full");
+  if ((fixture.files[path] ?? null) !== expected) throw new Error("stale snapshot");
+  fixture.files[path] = text;
+  return null;
 }

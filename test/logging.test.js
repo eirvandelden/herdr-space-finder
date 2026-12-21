@@ -1,0 +1,125 @@
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { fixture, reset, addSpace, open, key, settle } from "./helpers.js";
+import { log, logEntry, trimLog, guard } from "../mods/space-finder/main.js";
+
+const PATH = "/app/space-finder.log";
+const lines = () => (fixture.files[PATH] ?? "").split("\n").filter(Boolean);
+
+beforeEach(reset);
+
+test("logEntry holds the time, level, message and a one-line stack", () => {
+  const error = new Error("boom");
+  const line = logEntry("error", "render failed", error, new Date("2026-12-21T10:00:00Z"));
+  assert.match(line, /^2026-12-21T10:00:00.000Z ERROR render failed \| Error: boom/);
+  assert.equal(line.split("\n").length, 2);
+  assert.ok(line.endsWith("\n"));
+});
+
+test("logEntry leaves the detail out when there is no error", () => {
+  assert.doesNotMatch(logEntry("warn", "note", undefined, new Date(0)), /\|/);
+});
+
+test("trimLog keeps the last lines", () => {
+  assert.equal(trimLog("a\nb\nc\nd\n", 2), "c\nd\n");
+  assert.equal(trimLog("a\nb\n", 5), "a\nb\n");
+});
+
+test("log appends to the file in the app folder", async () => {
+  await log("warn", "first");
+  await log("warn", "second");
+  assert.equal(lines().length, 2);
+  assert.match(lines()[1], /WARN second/);
+});
+
+test("log keeps only the last 200 lines", async () => {
+  for (let i = 0; i < 205; i++) await log("warn", `line ${i}`);
+  assert.equal(lines().length, 200);
+  assert.match(lines().at(-1), /line 204/);
+});
+
+test("log skips a repeat of the previous line", async () => {
+  await log("error", "render failed", new Error("boom"));
+  await log("error", "render failed", new Error("boom"));
+  assert.equal(lines().length, 1);
+});
+
+test("log does nothing while herdr-app check runs", async () => {
+  fixture.checking = true;
+  await log("error", "nope");
+  assert.equal(lines().length, 0);
+});
+
+test("a failed write is swallowed", async () => {
+  fixture.writeFails = true;
+  await assert.doesNotReject(log("error", "nope"));
+});
+
+test("concurrent logs all land", async () => {
+  await Promise.all([log("warn", "a"), log("warn", "b"), log("warn", "c")]);
+  assert.equal(lines().length, 3);
+});
+
+test("guard logs a sync throw and throws it again", async () => {
+  const boom = new Error("boom");
+  const wrapped = guard("thing", () => {
+    throw boom;
+  });
+  assert.throws(() => wrapped(), boom);
+  await settle();
+  assert.match(lines()[0], /ERROR thing failed \| Error: boom/);
+});
+
+test("guard logs a rejected promise and rejects again", async () => {
+  const wrapped = guard("later", async () => {
+    throw new Error("late");
+  });
+  await assert.rejects(wrapped(), /late/);
+  await settle();
+  assert.match(lines()[0], /ERROR later failed/);
+});
+
+test("guard passes the result and this through", () => {
+  const wrapped = guard("ok", function (a) {
+    return [this.x, a];
+  });
+  assert.deepEqual(wrapped.call({ x: 1 }, 2), [1, 2]);
+});
+
+test("a render that throws is logged and still throws", async () => {
+  addSpace("s1", "one", { tabs: [["a", "idle", { active: true }]] });
+  const { finder } = await open();
+  finder.rows = () => {
+    throw new Error("rows broke");
+  };
+  assert.throws(() => finder.render(), /rows broke/);
+  await settle();
+  assert.match(lines().at(-1), /ERROR render failed \| Error: rows broke/);
+});
+
+test("a key handler that throws is logged", async () => {
+  addSpace("s1", "one", { tabs: [["a", "idle", { active: true }]] });
+  const { finder, cx } = await open();
+  finder.rows = () => {
+    throw new Error("keys broke");
+  };
+  assert.throws(() => finder.onKey(key("down"), cx), /keys broke/);
+  await settle();
+  assert.match(lines().at(-1), /ERROR onKey failed/);
+});
+
+test("an unanswered git call logs a warning", async () => {
+  addSpace("s1", "one", { tabs: [["a", "idle", { active: true }]] });
+  fixture.git["|/work/one"] = "reject";
+  await open();
+  await settle();
+  assert.match(lines().join("\n"), /WARN git call failed for this computer \/work\/one \| Error: machine does not answer/);
+});
+
+test("a machine list that fails logs a warning", async () => {
+  addSpace("s1", "one", { tabs: [["a", "idle", { active: true }]] });
+  fixture.machines = null;
+  await open();
+  await settle();
+  assert.match(lines().join("\n"), /WARN machine list unavailable/);
+});

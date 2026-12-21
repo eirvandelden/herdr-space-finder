@@ -48,6 +48,10 @@ Bind a key in `~/.config/herdr-app/keys.json`:
 
 Herdr does not watch a symlinked mod folder. After a `git pull`, restart Herdr.
 
+## Logs
+
+The finder writes errors and warnings to `space-finder.log` in the herdr-app folder (`~/.config/herdr-app`). The file keeps the last 200 lines. Attach it to a bug report.
+
 ## Development
 
 `npm ci`, `npm test`, `npm run lint` and `herdr-app check mods/space-finder`. See `AGENTS.md` for the domain and the gotchas.

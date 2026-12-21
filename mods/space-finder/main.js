@@ -13,7 +13,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { agents, spaces, terminals, panes, exec, run, hc, theme, settings, props, closeOverlay, shared, setShared } from "herdr";
+import { agents, spaces, terminals, panes, exec, run, hc, theme, settings, props, closeOverlay, shared, setShared, appHome, checking, readTextFile, writeTextFile } from "herdr";
 
 const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
@@ -144,6 +144,8 @@ const FILTERS = [
 const FILTER_KEYS = Object.fromEntries(FILTERS);
 const CACHE = "space-finder.git";
 const GIT_TIMEOUT = 5000;
+const LOG_FILE = "space-finder.log";
+const LOG_LINES = 200;
 const WORD_START = /[\s\-_./:]/;
 // An id match outranks every fuzzy match: score() adds at most 33 points per query character.
 export const ID_PREFIX = 100000;
@@ -373,6 +375,61 @@ export function pickable(rows) {
   return rows.filter((r) => !["head", "folder", "divider", "none"].includes(r.kind));
 }
 
+/** One log line: ISO time, level, message and, for an error, its stack on the same line.
+ *  @param {"warn"|"error"} level @param {string} message @param {unknown} [error] @param {Date} [now] @returns {string} */
+export function logEntry(level, message, error, now = new Date()) {
+  const detail = error === undefined ? "" : ` | ${String(error?.stack ?? error).replace(/\s*\n\s*/g, " ⏎ ")}`;
+  return `${now.toISOString()} ${level.toUpperCase()} ${message}${detail}\n`;
+}
+
+/** The last `max` lines of a log. @param {string} text @param {number} max @returns {string} */
+export function trimLog(text, max) {
+  const lines = text.split("\n").filter(Boolean);
+  return lines.length <= max ? text : `${lines.slice(-max).join("\n")}\n`;
+}
+
+const withoutTime = (line) => line.slice(line.indexOf(" ") + 1).split(" ⏎ ")[0];
+const sameAsLast = (before, line) => withoutTime(before.trimEnd().split("\n").at(-1)) === withoutTime(line.trimEnd());
+
+let queue = Promise.resolve();
+
+/** Appends one line to `space-finder.log` in the app folder, keeping the last LOG_LINES. Writes run one at a time, so
+ *  the read snapshot stays current. A line equal to the last one (apart from its time and stack frames) is skipped, so a failing
+ *  render() cannot flood the file. Does nothing while `herdr-app check` loads the mod. A failed write is dropped.
+ *  @param {"warn"|"error"} level @param {string} message @param {unknown} [error] @returns {Promise<void>} */
+export function log(level, message, error) {
+  if (checking()) return Promise.resolve();
+  const line = logEntry(level, message, error);
+  queue = queue.then(async () => {
+    try {
+      const path = `${appHome()}/${LOG_FILE}`;
+      const before = await readTextFile(path);
+      if (before && sameAsLast(before, line)) return;
+      await writeTextFile(path, trimLog((before ?? "") + line, LOG_LINES), before);
+    } catch {
+      // A log that cannot be written must never break the finder.
+    }
+  });
+  return queue;
+}
+
+/** Wraps a method: an error it throws, or a promise it rejects, is logged, then thrown again for herdr-app.
+ *  @param {string} name @param {Function} fn @returns {Function} */
+export function guard(name, fn) {
+  return function guarded(...args) {
+    const fail = (error) => {
+      log("error", `${name} failed`, error);
+      throw error;
+    };
+    try {
+      const result = fn.apply(this, args);
+      return typeof result?.then === "function" ? result.catch(fail) : result;
+    } catch (error) {
+      return fail(error);
+    }
+  };
+}
+
 export default class SpaceFinder extends View {
   /** Mode filter; filter openingFilter(spaces()); query ""; this.git from the shared cache.
    *  Spawns `hc machine ls` and refresh(cx).
@@ -401,7 +458,8 @@ export default class SpaceFinder extends View {
       try {
         const r = await hc(["machine", "ls", "--json"]);
         if (r.code === 0) this.machines = (JSON.parse(r.stdout).machines ?? []).filter((m) => m.state === "connected" && !m.temporary).map((m) => m.name);
-      } catch {
+      } catch (error) {
+        log("warn", "machine list unavailable", error);
         // No machine list: the finder still offers this computer.
       }
       cx.notify();
@@ -598,7 +656,8 @@ export default class SpaceFinder extends View {
     let r;
     try {
       r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on: machine, timeout: GIT_TIMEOUT });
-    } catch {
+    } catch (error) {
+      log("warn", `git call failed for ${machine ?? "this computer"} ${cwd}`, error);
       return;
     }
     const known = r.code === 0 || /not a git repository/i.test(r.stderr ?? "");
@@ -833,4 +892,8 @@ export default class SpaceFinder extends View {
           .children(rows.map((r, i) => (visible(i) ? place(row(r), i) : null)).filter(Boolean)),
       );
   }
+}
+
+for (const name of ["init", "render", "onKey", "go", "refresh"]) {
+  SpaceFinder.prototype[name] = guard(name, SpaceFinder.prototype[name]);
 }
