@@ -381,13 +381,13 @@ export function logEntry(level, message, error, now = new Date()) {
   return `${now.toISOString()} ${level.toUpperCase()} ${message}${errorDetail(error)}\n`;
 }
 
-/** " | Error: boom ⏎ at …": the message first, since a QuickJS stack holds only frames, then the frames on one line. */
+/** " | Error: boom ⏎ at …": the message first, since a QuickJS stack holds only frames, then the frames, every line break turned into " ⏎ ". */
 function errorDetail(error) {
   if (error === undefined) return "";
   const text = String(error);
   const stack = String(error?.stack ?? "");
   const frames = stack.startsWith(text) ? stack.slice(text.length) : stack;
-  return [` | ${text}`, ...frames.split("\n").map((l) => l.trim()).filter(Boolean)].join(" ⏎ ");
+  return ` | ${[text, frames].join("\n").split("\n").map((l) => l.trim()).filter(Boolean).join(" ⏎ ")}`;
 }
 
 /** The last `max` lines of a log. @param {string} text @param {number} max @returns {string} */
