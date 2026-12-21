@@ -137,6 +137,17 @@ test("fragments are ordered by when they were added", () => {
   assert.deepEqual(names, ["zebra.md", "apple.md"]);
 });
 
+test("fragments are ordered by their newest add", () => {
+  const fixture = new Fixture();
+  fixture.mergeFragment("again", "patch", "### Fixed\n\n- first");
+  fixture.remove("changelog.d/again.md");
+  fixture.merge("Remove again");
+  fixture.mergeFragment("other", "patch", "### Fixed\n\n- o");
+  fixture.mergeFragment("again", "patch", "### Fixed\n\n- second");
+  const names = repository(fixture).fragments().map((fragment) => fragment.path.split("/").at(-1));
+  assert.deepEqual(names, ["other.md", "again.md"]);
+});
+
 test("reconcile repairs release commits oldest first", () => {
   const fixture = new Fixture();
   const first = fixture.mergeVersion("1.1.0", undefined, "Release 1.1.0");
