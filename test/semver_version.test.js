@@ -26,3 +26,8 @@ test("compare orders by major, minor, patch", () => {
   assert.equal(compare("1.2.3", "1.2.4"), -1);
   assert.equal(compare("1.2.3", "1.2.3"), 0);
 });
+
+test("majorTag is the major", () => {
+  assert.equal(Version.parse("0.8.1").majorTag(), "0");
+  assert.equal(Version.parse("12.0.0").majorTag(), "12");
+});

@@ -5,23 +5,25 @@ const ORDER = ["Added", "Changed", "Fixed"];
 /** The next version and its notes. Pure: no git, no clock. */
 export class Release {
   /**
-   * @param {{latest: import("./version.js").Version, fragments: import("./fragment.js").Fragment[], date: Date}} facts
+   * @param {{latest: import("./version.js").Version, fragments: import("./fragment.js").Fragment[], date: Date, subjects?: string[]}} facts
    * @returns {Release}
    */
-  static plan({ latest, fragments, date }) {
+  static plan({ latest, fragments, date, subjects = [] }) {
     const lowest = Level.parse("patch");
     const level = fragments.map((fragment) => fragment.level).reduce((top, each) => (each.compare(top) > 0 ? each : top), lowest);
-    return new Release(latest.bump(level), fragments, date);
+    return new Release(latest.bump(level), fragments, date, subjects);
   }
 
   #version;
   #fragments;
   #date;
+  #subjects;
 
-  constructor(version, fragments, date) {
+  constructor(version, fragments, date, subjects = []) {
     this.#version = version;
     this.#fragments = fragments;
     this.#date = date;
+    this.#subjects = subjects;
   }
 
   /** @returns {import("./version.js").Version} */
@@ -47,10 +49,17 @@ export class Release {
   }
 
   #bulleted() {
+    if (this.#fragments.length === 0) return this.#changed();
     return ORDER.flatMap((heading) => {
       const texts = this.#fragments.map((fragment) => fragment.sections[heading]).filter(Boolean);
       return texts.length ? [`### ${heading}\n\n${texts.join("\n")}`] : [];
     });
+  }
+
+  // With no fragment, the commit subjects since the last release say what changed.
+  #changed() {
+    if (this.#subjects.length === 0) return [];
+    return [`### Changed\n\n${this.#subjects.map((subject) => `- ${subject}`).join("\n")}`];
   }
 
   #upgrading() {

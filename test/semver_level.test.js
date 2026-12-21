@@ -24,3 +24,9 @@ test("only major is major", () => {
   assert.equal(Level.parse("minor").isMajor(), false);
   assert.equal(Level.parse("minor").toString(), "minor");
 });
+
+test("PATCH, MINOR and MAJOR rank in order", () => {
+  assert.ok(Level.MINOR.compare(Level.PATCH) > 0);
+  assert.ok(Level.MAJOR.compare(Level.MINOR) > 0);
+  assert.equal(Level.MAJOR.toString(), "major");
+});
