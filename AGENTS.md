@@ -6,7 +6,7 @@ A herdr-app mod that finds a tab fast from the keyboard. It opens as a window in
 
 ## Domain
 
-Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group, weak match, fragment, level, release commit, release point, backfill point. Use them in code, tests and docs.
+Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, search mode, chip, place, git answer, main checkout, worktree space, tree, earlier fold, divider, filter group, other-filter group, weak match, fragment, level, release commit, release point, backfill point, mod, surface, surface rule, fact, finding, floor, override, Changelog check, major tag. Use them in code, tests and docs.
 
 - The finder has two key modes. A plain letter changes the filter only in filter mode. In search mode every character types into the query. Esc leaves search and keeps the query; a second Esc closes.
 - A git answer shown while the finder is open never changes. `refresh()` copies an answer into the snapshot only for a place with no entry, so the cursor index never points at a moved row.
@@ -19,9 +19,12 @@ Terms are in `GLOSSARY.md`: folder, folder header, filter, query, filter mode, s
 ## Releases
 
 - A merge to `main` releases a version. The Release workflow (`.github/workflows/release.yml`, `script/semver/`) stamps `package.json`, `package-lock.json` and `CHANGELOG.md` in a `Release X.Y.Z` commit, tags it `X.Y.Z` (no `v`) and creates a GitHub Release.
-- A branch never bumps the version or edits `CHANGELOG.md`. It adds one fragment, `changelog.d/<branch-slug>.md`, with a `level` (format in `changelog.d/README.md`). No fragment means a patch.
+- A branch never bumps the version or edits `CHANGELOG.md`. It adds one fragment, `changelog.d/<branch-slug>.md`, with a `level` (format in `changelog.d/README.md`). No fragment means a patch that lists the commit subjects since the last release.
+- Each release moves the major tag (`0`) to the newest release of its major. A clone that holds it fetches tags with `--force`.
+- The Release job passes the token through a masked http `extraheader`, never `git remote set-url`. `script/semver/bin/release.js` refuses to run outside GitHub Actions.
+- The Changelog check (`.github/workflows/changelog-check.yml`, `script/semver/bin/surface.js`) fails a pull request whose diff adds or removes a mod, or removes a shared key a mod writes, with a lower level than that change needs. A fragment can waive one rule with `overrides:` and a reason. The rules are in `script/semver/rules.js`, the one file that differs per repository.
 - `npm test` parses every fragment and fails on a `CHANGELOG.md` heading newer than `package.json`.
-- The `main` ruleset needs GitHub Actions as a bypass actor, or the release push fails.
+- The `main` ruleset must not require a pull request or a check for the release push, or must list GitHub Actions as a bypass actor, or the release push fails.
 
 ## Commands
 
