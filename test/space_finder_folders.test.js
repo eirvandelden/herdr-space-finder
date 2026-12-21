@@ -25,6 +25,7 @@ test("folder headers group trees, no-folder trees come last unindented", async (
   ]);
   const heads = finder.rows().filter((r) => r.kind === "head");
   assert.deepEqual(heads.map((r) => r.folder), [true, true]);
+  assert.equal(finder.rows().find((r) => r.kind === "ctx" && r.label === "shell").folder, false);
 });
 
 test("folders follow the sidebar's list order", async () => {

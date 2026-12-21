@@ -43,7 +43,8 @@ test("one blocked worktree tab in a folder takes one row", async () => {
   assert.ok(at("MySetup › Dotfiles › semicolon-space-key") >= 0);
   assert.ok(at("MySetup › Dotfiles › semicolon-space-key") < text.indexOf("·", at("MySetup › Dotfiles › semicolon-space-key")));
   assert.ok(text.indexOf("·", at("MySetup › Dotfiles › semicolon-space-key")) < at("Status report"));
-  assert.ok(text.includes("S"));
+  assert.ok(avatarOf(finder, "S"));
+  assert.equal(avatarOf(finder, "D"), null);
   assert.ok(find(finder.render(), (n) => n.$kind === "svg" && n.$args[0] === "mods/workspace-chrome/folder.svg"));
 });
 
@@ -145,9 +146,11 @@ test("the cursor never rests on a space head or folder header", async () => {
   addSpace("s2", "caren-2", { tabs: [["c", "working"]] });
   addFolders(null, [WORK]);
   const { finder, cx } = await open();
-  for (let i = 0; i < 8; i++) {
-    press(finder, cx, i % 2 ? "up" : "down");
-    assert.ok(!["head", "folder"].includes(selected(finder).kind));
+  for (const way of ["down", "up"]) {
+    for (let i = 0; i < 8; i++) {
+      press(finder, cx, way);
+      assert.ok(!["head", "folder"].includes(selected(finder).kind));
+    }
   }
 });
 

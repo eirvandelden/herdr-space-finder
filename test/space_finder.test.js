@@ -552,6 +552,7 @@ test("a terminal id in a worktree space ranks its whole tree first", async () =>
   const { finder, cx } = await open();
   search(finder, cx, "t117");
   assert.deepEqual(layout(finder), ["ctx:feature", "ctx:t117-notes"]);
+  assert.deepEqual(shape(finder), ["0:dotfiles › dotfiles-wt · feature", "0:journal · t117-notes"]);
 });
 
 const CLAUDE = { key: "claude", name: "Claude Code", agent: true, shell: false };
