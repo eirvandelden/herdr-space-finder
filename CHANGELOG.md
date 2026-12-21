@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a tag `X.Y.Z` and a GitHub Release that holds its section below. The Release workflow cuts one on each merge to `main`; 0.1.0 to 0.4.0 are signed tags made by hand.
 
+## 0.10.0 - 2026-12-21
+
+### Added
+
+- The finder writes errors and warnings to `space-finder.log` in the herdr-app folder (`~/.config/herdr-app`), the last 200 lines.
+
 ## 0.9.0 - 2026-12-21
 
 ### Added
