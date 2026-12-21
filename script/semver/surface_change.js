@@ -79,7 +79,7 @@ export class Verdict {
   }
 
   #line(finding) {
-    if (finding.rule in this.#overrides) {
+    if (Object.hasOwn(this.#overrides, finding.rule)) {
       return `overridden: ${this.#overrides[finding.rule]} (${finding.rule}, ${finding.path}: ${finding.reason})`;
     }
     const status = finding.level.compare(this.#declared) > 0 ? "FAIL" : "ok";

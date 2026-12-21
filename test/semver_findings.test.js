@@ -28,3 +28,8 @@ test("an override silences its rule", () => {
   const list = new Findings([finding("a", Level.MAJOR), finding("b", Level.MAJOR)]);
   assert.deepEqual(list.unmet({ declared: Level.PATCH, overrides: { a: "why" } }).map((each) => each.rule), ["b"]);
 });
+
+test("only an override the fragment names silences a rule", () => {
+  const list = new Findings([finding("constructor", Level.MAJOR), finding("toString", Level.MAJOR)]);
+  assert.deepEqual(list.unmet({ declared: Level.PATCH, overrides: {} }).map((each) => each.rule), ["constructor", "toString"]);
+});

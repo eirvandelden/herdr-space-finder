@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Level } from "../script/semver/level.js";
 import { Rule } from "../script/semver/rule.js";
-import { Snapshot, SurfaceChange } from "../script/semver/surface_change.js";
+import { Snapshot, SurfaceChange, Verdict } from "../script/semver/surface_change.js";
+import { Finding } from "../script/semver/finding.js";
+import { Findings } from "../script/semver/findings.js";
 import { Fixture } from "./semver_fixture.js";
 
 const lines = (text) => Object.fromEntries(text.split("\n").filter(Boolean).map((line) => line.split("=")));
@@ -65,4 +67,11 @@ test("Snapshot reads paths, and null for an absent file", () => {
   assert.ok(snapshot.paths().includes("things/a.txt"));
   assert.equal(snapshot.read("things/a.txt"), "k=1\n");
   assert.equal(snapshot.read("things/none.txt"), null);
+});
+
+test("a verdict line shows overridden only for a rule the fragment names", () => {
+  const findings = new Findings([new Finding({ rule: "toString", path: "p", level: Level.MAJOR, reason: "removed x" })]);
+  const verdict = new Verdict(findings, { declared: Level.PATCH, overrides: {} });
+  assert.deepEqual(verdict.lines(), ["FAIL p: removed x needs at least major, declared patch (toString)"]);
+  assert.equal(verdict.isPassed(), false);
 });

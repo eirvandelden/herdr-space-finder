@@ -24,6 +24,6 @@ export class Findings {
    * @returns {import("./finding.js").Finding[]} findings above declared whose rule no override names
    */
   unmet({ declared, overrides = {} }) {
-    return this.#list.filter((finding) => !(finding.rule in overrides) && finding.level.compare(declared) > 0);
+    return this.#list.filter((finding) => !Object.hasOwn(overrides, finding.rule) && finding.level.compare(declared) > 0);
   }
 }
