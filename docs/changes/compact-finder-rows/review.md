@@ -37,3 +37,31 @@ Compliance: the fragment parses, has `level: minor` and a `### Changed` section,
 Design: matches Design A, as in round 2.
 
 No findings.
+
+## Round 4 — 2026-12-23T10:28Z — 07fc480
+
+Checks: the branch sits on `origin/main` (0fb14e9, Release 0.10.0). `npm test` 382 pass, 0 fail. `npm run lint` clean. `herdr-app check mods/space-finder` passed. `node script/semver/bin/surface.js --base 0fb14e9 --head HEAD`: declared level minor, exit 0. No uncommitted code.
+
+New since round 3: the plan's 2026-12-23 width Decision, criterion 15 and its Proof check (59cf735), and the 800px window (07fc480): `mod.json`, `RECIPE.md` L9 and L83, and a fragment line.
+
+Bugs: none. `main.js` does not read the window width, so no layout code depends on 640. No other `640` remains outside the fragment and the plan.
+
+Security: none. The diff changes one number in `mod.json` and prose.
+
+Compliance: 07fc480 changes exactly the files the plan's Files that change names for the width: `mod.json` and `RECIPE.md` L9 and L83, plus the fragment. Criterion 15 is configuration; the plan proves it with a check, not a test, as the playbook allows. Every criterion 1–14 and every Proof test name still has its test; no test changed in this round. The width hand check (the window opens 800px wide) is for delivery evidence, not this review.
+
+Design: unchanged since round 3; matches Design A.
+
+- [ ] Nit: The fragment puts the width line between the two collapse lines, so the release notes break the collapsed-row story in two. Move the width line after the folder line. — `changelog.d/compact-finder-rows.md:8` → fixed (Put the window width last in the changelog fragment)
+
+## Round 5 — 2026-12-23T10:35Z — dba9302
+
+Checks: the branch sits on `origin/main` (0fb14e9, Release 0.10.0), fetched this round. `npm test` 382 pass, 0 fail. `npm run lint` clean. `herdr-app check mods/space-finder` passed. `node script/semver/bin/surface.js --base 0fb14e9 --head HEAD`: declared level minor, exit 0. No uncommitted code.
+
+Round 4: the nit holds as fixed. The fragment lists the collapsed-row line, the folder line, then the width line.
+
+New since round 4: dba9302 only, which moves one line in `changelog.d/compact-finder-rows.md`.
+
+Bugs: none. Security: none. Compliance: the fragment still parses with `level: minor`; no code or test changed. Design: unchanged since round 3; matches Design A.
+
+No findings.
