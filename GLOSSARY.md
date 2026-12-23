@@ -1,8 +1,10 @@
 # Glossary
 
 - **Backfill point** — for a `CHANGELOG.md` version newer than the newest tag and with no tag: the first first-parent commit on `main` whose `package.json` holds that version.
+- **Breadcrumb** — the dim path before a collapsed row's tab label: the folder (only when its folder header dropped), the main checkout (only when its dim head dropped), then the space.
 - **Changelog check** — the pull request workflow that compares the level a pull request's own fragments declare with the floor of its diff.
 - **Chip** — one filter in the finder's header with its count, for example `b blocked 2`.
+- **Collapsed row** — the tab row of a space that shows exactly one tab; it names its space with an avatar and a breadcrumb, and that space has no space head. Avoid: compact head, merged row.
 - **Divider** — the row `in other filters: N` above the other-filter group; N counts its tabs, and the cursor cannot rest on it.
 - **Earlier fold** — the "earlier" row that folds quiet trees, whose spaces have no agent status.
 - **Fact** — one key and its detail that a parser reads from one file's text, such as `shared:space.colors`. A key that starts `unparsed:` is a fact the parser could not read.
@@ -27,6 +29,7 @@
 - **Release commit** — a commit on `main` with subject `Release X.Y.Z` and body `[skip ci]`, made by the Release workflow.
 - **Release point** — a version and the first-parent commit on `main` its tag belongs on: a release commit, the newest tag's commit, or a backfill point.
 - **Search mode** — the key mode in which keys type into the query input.
+- **Space head** — the row that shows a space's avatar and name above its tab rows; the cursor cannot rest on it.
 - **Surface** — what people outside this repository depend on: its mods and the shared keys its mods write.
 - **Surface rule** — a glob, a parser and a level for each kind of change (added, removed, changed). Its id is the name an override uses.
 - **Tab label** — the text the tab bar shows for a tab: its given name, else its lead pane's program name, else `Terminal`; an agent's telling live title replaces it when the tab is unnamed or named after its program. Avoid: tab name (that is `TabInfo.name`), title.

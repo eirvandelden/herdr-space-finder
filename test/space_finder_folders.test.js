@@ -9,8 +9,8 @@ const SETUP = { id: "fs", name: "MySetup", color: null, match: "dotfiles*" };
 
 function basic() {
   addSpace("s1", "journal", { tabs: [["shell", "working"]] });
-  addSpace("s2", "dotfiles", { tabs: [["main", "working"]] });
-  addSpace("s3", "caren", { tabs: [["app", "working"]] });
+  addSpace("s2", "dotfiles", { tabs: [["main", "working"], ["main2", "working"]] });
+  addSpace("s3", "caren", { tabs: [["app", "working"], ["app2", "working"]] });
   addSpace("s4", "ons-client", { tabs: [["web", "working"]] });
   addFolders(null, [WORK, SETUP]);
 }
@@ -19,12 +19,13 @@ test("folder headers group trees, no-folder trees come last unindented", async (
   basic();
   const { finder } = await open();
   assert.deepEqual(shape(finder), [
-    "F:Work", "0:caren", "  app", "0:ons-client", "  web",
-    "F:MySetup", "0:dotfiles", "  main",
-    "0:journal", "  shell",
+    "F:Work", "0:caren", "  app", "  app2", "0:ons-client · web",
+    "F:MySetup", "0:dotfiles", "  main", "  main2",
+    "0:journal · shell",
   ]);
   const heads = finder.rows().filter((r) => r.kind === "head");
-  assert.deepEqual(heads.map((r) => r.folder), [true, true, true, false]);
+  assert.deepEqual(heads.map((r) => r.folder), [true, true]);
+  assert.equal(finder.rows().find((r) => r.kind === "ctx" && r.label === "shell").folder, false);
 });
 
 test("folders follow the sidebar's list order", async () => {
@@ -42,30 +43,30 @@ test("a folder with no tab in a group shows no header there", async () => {
 });
 
 test("a folder shows above and below the divider", async () => {
-  addSpace("s1", "caren", { tabs: [["blocked-tab", "blocked"]] });
-  addSpace("s2", "ons-client", { tabs: [["idle-tab", "idle"]] });
+  addSpace("s1", "caren", { tabs: [["blocked-tab", "blocked"], ["blocked-tab2", "blocked"]] });
+  addSpace("s2", "ons-client", { tabs: [["idle-tab", "idle"], ["idle-tab2", "idle"]] });
   addFolders(null, [WORK]);
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "t";
   assert.equal(finder.filter, "blocked");
   const kinds = finder.rows().filter((r) => ["folder", "divider", "ctx"].includes(r.kind)).map((r) => r.kind === "ctx" ? r.ctx.name : r.kind);
-  assert.deepEqual(kinds, ["folder", "blocked-tab", "divider", "folder", "idle-tab"]);
+  assert.deepEqual(kinds, ["folder", "blocked-tab", "blocked-tab2", "divider", "folder", "idle-tab", "idle-tab2"]);
 });
 
 test("the opened earlier fold groups quiet trees under folder headers", async () => {
-  addSpace("s1", "caren", { tabs: [["quiet"]] });
+  addSpace("s1", "caren", { tabs: [["quiet"], ["quiet2"]] });
   addSpace("s2", "journal", { tabs: [["shell"]] });
   addFolders(null, [WORK]);
   const { finder } = await open();
   assert.deepEqual(shape(finder), []);
   finder.showEarlier = true;
-  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  quiet", "0:journal", "  shell"]);
+  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  quiet", "  quiet2", "0:journal · shell"]);
 });
 
 test("a blocked tab's folder comes first on all", async () => {
-  addSpace("s1", "caren", { tabs: [["app", "working"]] });
-  addSpace("s2", "dotfiles", { tabs: [["main", "blocked"]] });
+  addSpace("s1", "caren", { tabs: [["app", "working"], ["app2", "working"]] });
+  addSpace("s2", "dotfiles", { tabs: [["main", "blocked"], ["main2", "blocked"]] });
   addFolders(null, [WORK, SETUP]);
   const { finder, cx } = await open();
   press(finder, cx, "a");
@@ -73,13 +74,13 @@ test("a blocked tab's folder comes first on all", async () => {
 });
 
 test("a worktree nests under its checkout inside the folder", async () => {
-  addSpace("s1", "caren", { tabs: [["main", "working"]] });
-  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "working"]] });
+  addSpace("s1", "caren", { tabs: [["main", "working"], ["main2", "working"]] });
+  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "working"], ["wt2", "working"]] });
   gitAnswer({ cwd: "/work/caren" });
   gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/caren/.git" });
   addFolders(null, [WORK, SETUP]);
   const { finder } = await open();
-  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  main", "1:dotfiles-wt", "  wt"]);
+  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  main", "  main2", "1:dotfiles-wt", "  wt", "  wt2"]);
 });
 
 test("the cursor rests on the best match in no folder", async () => {
@@ -90,7 +91,7 @@ test("the cursor rests on the best match in no folder", async () => {
   press(finder, cx, "/");
   finder.query = "journ";
   finder.at = finder.home();
-  assert.deepEqual(shape(finder), ["0:journal", "  shell", "F:Work", "0:caren-2", "  j-o-u-r-n"]);
+  assert.deepEqual(shape(finder), ["0:journal · shell", "0:Work › caren-2 · j-o-u-r-n"]);
   assert.equal(selected(finder).w.name, "journal");
 });
 
@@ -103,7 +104,7 @@ test("a terminal id query puts its tab first under its folder", async () => {
   press(finder, cx, "/");
   finder.query = "t117";
   finder.at = finder.home();
-  assert.deepEqual(shape(finder), ["F:Work", "0:caren", "  app", "F:MySetup", "0:dotfiles", "  t117-notes"]);
+  assert.deepEqual(shape(finder), ["0:Work › caren · app", "0:MySetup › dotfiles · t117-notes"]);
   assert.equal(selected(finder).ctx.name, "app");
 });
 
@@ -121,7 +122,7 @@ test("a query finds tabs by folder name", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work";
-  assert.deepEqual(labels(finder).sort(), ["app", "web"]);
+  assert.deepEqual(labels(finder).sort(), ["app", "app2", "web"]);
 });
 
 test("a query of folder then space name finds the space", async () => {
@@ -129,7 +130,7 @@ test("a query of folder then space name finds the space", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work car";
-  assert.deepEqual(labels(finder), ["app"]);
+  assert.deepEqual(labels(finder), ["app", "app2"]);
 });
 
 test("a query finds a worktree by its checkout's folder name", async () => {
@@ -149,7 +150,7 @@ test("chip counts include tabs found by folder name", async () => {
   const { finder, cx } = await open();
   press(finder, cx, "/");
   finder.query = "work";
-  assert.equal(finder.rows().counts.all, 2);
+  assert.equal(finder.rows().counts.all, 3);
 });
 
 const colorOf = (finder, name) => {
@@ -175,8 +176,8 @@ test("a grey folder keeps the space color", async () => {
 });
 
 test("a worktree in a colored folder shows the folder color", async () => {
-  addSpace("s1", "caren", { tabs: [["main", "working"]] });
-  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "working"]] });
+  addSpace("s1", "caren", { tabs: [["main", "working"], ["main2", "working"]] });
+  addSpace("s2", "dotfiles-wt", { tabs: [["wt", "working"], ["wt2", "working"]] });
   gitAnswer({ cwd: "/work/caren" });
   gitAnswer({ cwd: "/work/dotfiles-wt", common: "/work/caren/.git" });
   addFolders(null, [WORK, SETUP]);
@@ -228,16 +229,16 @@ test("a grey folder's glyph is dim", async () => {
 });
 
 test("a remote folder header names its machine", async () => {
-  addSpace("s1", "caren", { tabs: [["app", "working"]] });
+  addSpace("s1", "caren", { tabs: [["app", "working"], ["app2", "working"]] });
   addSpace("s2", "journal", { tabs: [["shell", "working"]] });
-  addSpace("v1", "caren-vps", { machine: "vps", folder: "/srv/caren", tabs: [["vapp", "working"]] });
+  addSpace("v1", "caren-vps", { machine: "vps", folder: "/srv/caren", tabs: [["vapp", "working"], ["vapp2", "working"]] });
   addSpace("v2", "loose", { machine: "vps", folder: "/srv/loose", tabs: [["vloose", "working"]] });
   addFolders(null, [WORK]);
   addFolders("vps", [{ id: "fw", name: "Work", color: null, match: "caren" }]);
   const { finder } = await open();
   assert.deepEqual(shape(finder), [
-    "F:Work", "0:caren", "  app", "0:journal", "  shell",
-    "F:Work · vps", "0:caren-vps", "  vapp", "0:loose", "  vloose",
+    "F:Work", "0:caren", "  app", "  app2", "0:journal · shell",
+    "F:Work · vps", "0:caren-vps", "  vapp", "  vapp2", "0:loose · vloose",
   ]);
 });
 
@@ -253,9 +254,9 @@ test("without folder data the rows are today's", async () => {
   const { finder } = await open();
   assert.ok(finder.rows().some((r) => r.kind === "folder"));
   reset();
-  addSpace("s1", "journal", { tabs: [["shell", "working"]] });
+  addSpace("s1", "journal", { tabs: [["shell", "working"], ["shell2", "working"]] });
   const plain = await open();
-  assert.deepEqual(shape(plain.finder), ["0:journal", "  shell"]);
+  assert.deepEqual(shape(plain.finder), ["0:journal", "  shell", "  shell2"]);
   const head = plain.finder.rows().find((r) => r.kind === "head");
   assert.equal(head.folder, false);
   assert.equal(head.color, null);
@@ -294,9 +295,9 @@ test("a weak folder-name match hides under a strong space match", async () => {
   weakCase();
   const finder = await searching("space");
   assert.deepEqual(shape(finder), [
-    "F:MySetup", "0:Dotfiles (dim)", "1:herdr-space-finder-0-5-1", "  Claude Code",
+    "0:MySetup › Dotfiles › herdr-space-finder-0-5-1 · Claude Code",
     "0:Herdr SpaceFinder", "  main", "  tests",
-    "0:semicolon-space-key", "  shell",
+    "0:semicolon-space-key · shell",
   ]);
 });
 
