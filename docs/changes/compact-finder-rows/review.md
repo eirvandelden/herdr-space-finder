@@ -21,3 +21,19 @@ Bugs: none. A tree always has a member with a shown tab (`nest()` filters on it)
 Security: none. Compliance: every criterion 1–14 and every Proof test name has a test; the existing test changes add a tab or space where the subject holds and keep their titles. Docs, glossary and 0.6.0 match the plan. Design: matches Design A; `avatar()` and `lead()` return `any`, as the other render helpers do.
 
 No findings.
+
+## Round 3 — 2026-12-23T09:43Z — d3a1fd8
+
+Checks: the branch is rebased on `origin/main` (0fb14e9, Release 0.10.0). `npm test` 382 pass, 0 fail. `npm run lint` clean. `herdr-app check mods/space-finder` passed. `node script/semver/bin/surface.js` against the merge base: declared level minor, exit 0. No uncommitted code.
+
+New since round 2: the rebase, `changelog.d/compact-finder-rows.md` in place of the 0.6.0 `CHANGELOG.md` and `package.json` edit, the plan's 2026-12-23 Decision, and `a weak folder-name match hides under a strong space match` (from main) updated to collapsed rows.
+
+Bugs: none. The branch's own `main.js` diff is line for line the one round 2 read (246c598 against its base). A one-row folder block always holds a collapsed `ctx` row, so `emit()` never spreads a null `collapsed`. `pickable()`, `go()` and ctrl-d read `r.ctx` and `r.w`, which a collapsed row carries.
+
+Security: none. The diff adds no input path, shell call or shared write.
+
+Compliance: the fragment parses, has `level: minor` and a `### Changed` section, and the Changelog check accepts it. The branch does not touch `CHANGELOG.md` or `package.json`, as CLAUDE.md requires. The weak-match test still proves its subject: the weak MySetup matches (`swap-sidebar-leader-key`, the `Dotfiles` tabs) stay out of the full `shape()`, and only the row shape changed. Every criterion 1–14 and every Proof test name still has its test; no test is skipped or removed. The plan's Order of work step 6 and In scope still name `CHANGELOG.md` and 0.6.0; the 2026-12-23 Decision and Files that change supersede them, so this is not a finding.
+
+Design: matches Design A, as in round 2.
+
+No findings.
