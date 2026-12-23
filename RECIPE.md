@@ -6,7 +6,7 @@ A keyboard-first window that finds a tab fast. It opens over Herdr, shows every 
 
 ## What you see
 
-A window overlay (`overlay.kind: window`), 640px wide, padding 18px, gap 10px, `popover` background, 13px text. From top to bottom:
+A window overlay (`overlay.kind: window`), 800px wide, padding 18px, gap 10px, `popover` background, 13px text. From top to bottom:
 
 - The title row: "Space finder" (15px, semibold, `foreground`) and an "Esc" button on the right (11px, `dim`, 6px by 2px padding, rounded 5). Under the pointer the Esc button gets a `hover` background and `foreground` text.
 - The chip row, wrapping, gap 4px: five chips, each `<key> <filter> <count>`, for example `b blocked 2`, in the order `b blocked`, `d done`, `w working`, `i idle`, `a all`. A chip is 11px with padding 8px by 2px, gap 4px, rounded 5. The active chip is semibold in `foreground` on a `hover` background. The others are `dim`. Every chip gets a `hover` background under the pointer.
@@ -80,7 +80,7 @@ Search and order:
 
 ## Built from
 
-- One file, `mods/space-finder/main.js`, and `mods/space-finder/mod.json`: `{ "place": "none", "title": "Space finder", "cloned_from": { "name": "picker", "version": "0.1.15" }, "overlay": { "kind": "window", "width": 640 } }`.
+- One file, `mods/space-finder/main.js`, and `mods/space-finder/mod.json`: `{ "place": "none", "title": "Space finder", "cloned_from": { "name": "picker", "version": "0.1.15" }, "overlay": { "kind": "window", "width": 800 } }`.
 - Imports: `View`, `div`, `svg` from `gpui-kit`; `v_flex`, `h_flex`, `InputState`, `Input` from `gpui-base`; `agents`, `spaces`, `terminals` (`address`, `parent`, `state`: the sub-agent walk), `panes` (`pane`, `terminal`, `tab`, `program`, `title`), `exec`, `run`, `hc`, `theme`, `settings`, `props`, `closeOverlay`, `shared`, `setShared` from `herdr`. It imports nothing else.
 - Commands it runs with `run`: `tab.select` with `{ id }`, `pane.focus` with `{ pane }` (the pane id, never the terminal: a terminal id prefers the first visible layout block, which may sit in another tab), `tab.close` with `{ id }`, `tab.new`, and `space.new` with `{ machine }` (an empty string for this computer).
 - Programs it runs, with `exec`: `git rev-parse --path-format=absolute --show-toplevel --git-common-dir`, once for each distinct place (the machine plus the working folder of the first pane in the space that has one, else the space's folder), in that folder, on that machine, with a 5000 ms timeout. There is one queue for each machine and one call at a time in a queue. With `hc`: `hc machine ls --json`, to list the connected machines that are not temporary.
