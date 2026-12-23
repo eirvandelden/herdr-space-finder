@@ -31,6 +31,7 @@ A space that shows exactly one tab takes one row: the tab row names its own spac
 - The collapse rules for space heads, dim main checkout heads and folder headers, as `## Decisions` states them.
 - The collapsed row's look: tree glyph (when nested), status glyph, avatar, breadcrumb, `·`, tab label, then status word, agents, terminal ids.
 - Width sharing between breadcrumb and tab label.
+- The space finder window's width: 800px instead of 640px (`mod.json`).
 - The same rules in the filter group, under the earlier fold and in the other-filter group.
 - Updated tests and docs whose expectations change. A minor version release entry (0.6.0) in `CHANGELOG.md` and `package.json`, as commit `b7ad30b` did for 0.5.1.
 
@@ -58,6 +59,7 @@ A space that shows exactly one tab takes one row: the tab row names its own spac
 12. A collapsed row inside a colored folder shows its avatar in the folder color, as its space head and the sidebar do; outside a colored folder, in the space color. The folder glyph in a folded breadcrumb takes the folder color, or `dim` for a folder without one.
 13. Typing a query that narrows a two-tab space to one match turns its space head and two rows into one collapsed row.
 14. Every shown tab still has exactly one tab row: collapsing changes what a row shows, never how many tab rows there are.
+15. The space finder window opens 800px wide.
 
 ## Decisions
 
@@ -74,6 +76,7 @@ A space that shows exactly one tab takes one row: the tab row names its own spac
 - Search scoring, tree order and folder order stay as they are; rows may switch shape while typing — matches the current rule that rows follow matches.
 - Design A: a collapsed row stays a `ctx` row with one new field; `add()` returns a tree's rows; `emit()` drops a one-row folder header — every reader of ctx rows stays unchanged and the logic stays in `rows()`.
 - Deliver autonomously, without Codex — a fresh Claude critiques the plan and Claude alone reviews.
+- 2026-12-23, after the first hand check: widen the space finder window from 640px to 800px, in this change — collapsed rows put a breadcrumb and a tab label side by side, and the laptop screen has the room.
 - 2026-12-23, at the rebase onto main: drop the `Release 0.6.0` commit and add `changelog.d/compact-finder-rows.md` with `level: minor` instead of editing `CHANGELOG.md` and `package.json` — main moved to release-on-merge, and a branch never bumps the version or edits `CHANGELOG.md` (CLAUDE.md, Releases).
 
 ## Open questions
@@ -272,6 +275,8 @@ Not checked: herdr-space-finder is JavaScript; Steep and rbs_rails do not apply.
 - `GLOSSARY.md` — the terms space head, collapsed row and breadcrumb, in their own commit at plan acceptance.
 - `RECIPE.md` — the folder header, space head and tab row bullets; a new collapsed row bullet; L23 (the other-filter group "as space heads and tab rows"); L76 ("each folder header shows above its trees"); L77 (the avatar color sentence now covers collapsed rows).
 - `README.md` — L10, the Folders bullet ("trees show under its folder headers"), and a line on collapsed rows.
+- `mods/space-finder/mod.json` — overlay width 800 (was 640).
+- `RECIPE.md` L9 and L83 — the window width.
 - `changelog.d/compact-finder-rows.md` — a `level: minor` fragment with a "Changed" entry (replaces the `CHANGELOG.md` and `package.json` 0.6.0 edit; see Decisions, 2026-12-23).
 
 ## Order of work
@@ -312,6 +317,7 @@ Not checked: herdr-space-finder is JavaScript; Steep and rbs_rails do not apply.
 - Invariant: a folder header has 2+ rows below it, enforced by `emit()` in `rows()` → `test/space_finder_compact.test.js` `a folder with two rows keeps its header` and `one blocked worktree tab in a folder takes one row`
 - Invariant: `collapsed.tree` is set only at depth 1, enforced by `add()` → `test/space_finder_compact.test.js` `a dim main checkout stays above two one-tab worktree spaces`
 - Width sharing and truncation → check: in herdr-app, open the finder on a space with a long breadcrumb and a long tab label; both truncate at their ends and each keeps about half the width.
+- Criterion 15 → check: `mod.json` holds `"width": 800`, and the finder opens 800px wide in herdr-app (configuration, no test).
 - The mod loads → check: `herdr-app check mods/space-finder`.
 
 Per changed file, the unit tests expected:
