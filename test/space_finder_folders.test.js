@@ -295,9 +295,9 @@ test("a weak folder-name match hides under a strong space match", async () => {
   weakCase();
   const finder = await searching("space");
   assert.deepEqual(shape(finder), [
-    "F:MySetup", "0:Dotfiles (dim)", "1:herdr-space-finder-0-5-1", "  Claude Code",
+    "0:MySetup › Dotfiles › herdr-space-finder-0-5-1 · Claude Code",
     "0:Herdr SpaceFinder", "  main", "  tests",
-    "0:semicolon-space-key", "  shell",
+    "0:semicolon-space-key · shell",
   ]);
 });
 
