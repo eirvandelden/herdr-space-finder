@@ -72,12 +72,20 @@ const placeOf = (s, ps) => {
 
 // A rule of "Collect spaces from" takes a folder and everything in it. "~" is any home, "*" any
 // one folder name, and a rule starting with neither "/" nor "~" is a folder name at any depth.
-export function rule(pattern) {
+function build(pattern) {
   const p = pattern.trim().replace(/\/+$/, "");
   if (!p) return null;
   const body = p.replace(/^~/, "\u0000").split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")
     .replace("\u0000", "(?:/home/[^/]+|/Users/[^/]+|/root)");
   return new RegExp(`${/^[/~]/.test(p) ? "^" : "(?:^|/)"}${body}(?:/|$)`);
+}
+
+// Changed from the source: each pattern is built once. reach() asks for every rule of every folder on every render,
+// and the host interrupted a render with many spaces inside this work.
+const built = new Map();
+export function rule(pattern) {
+  if (!built.has(pattern)) built.set(pattern, build(pattern));
+  return built.get(pattern);
 }
 
 // … collects omitted
@@ -101,7 +109,8 @@ function deepest(list, score) {
 export function folderOf(s, { list, of }, ps) {
   const id = of[localId(s)];
   if (id !== undefined) return list.some((f) => f.id === id) ? id : null;
-  return deepest(list, (f) => reach(f, placeOf(s, ps)));
+  const place = placeOf(s, ps); // changed from the source: once per space, not once per folder
+  return deepest(list, (f) => reach(f, place));
 }
 
 // … machineFolder and every function after folderOf omitted
