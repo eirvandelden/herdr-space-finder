@@ -325,7 +325,9 @@ test("a merge after the release push leaves the major tag and still creates the 
   assert.equal(released.toString(), "1.1.0");
   assert.deepEqual(fixture.created.map((call) => call.tag), ["1.1.0"]);
   assert.equal(fixture.originGit("tag", "--list", "1"), "");
-  assert.equal(fixture.printed.at(-1), skipLine(1, "1.1.0", release, fixture.originGit("rev-parse", "main")));
+  assert.equal(fixture.printed.length, 2);
+  assert.match(fixture.printed[0], /^major tag 1 not moved: release 1\.0\.0 \(/);
+  assert.equal(fixture.printed[1], skipLine(1, "1.1.0", release, fixture.originGit("rev-parse", "main")));
 });
 
 test("the tip and the major tag come from one ls-remote", () => {
