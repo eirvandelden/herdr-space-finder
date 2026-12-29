@@ -4,4 +4,4 @@ level: patch
 
 ### Fixed
 
-- The finder opens with many spaces and folder rules. It no longer stops with "interrupted" while it matches spaces to folders.
+- Matching spaces to folders does less work on each render: every folder rule is built once, and a space's place is read once. This targets the "interrupted" error when the finder opens with many spaces and folder rules.
