@@ -34,3 +34,22 @@ test("bin/release.js refuses outside GitHub Actions", () => {
   assert.equal(existsSync(marker), false);
   assert.equal(fixture.read("untracked.txt"), "keep\n");
 });
+
+test("bin/release.js prints the skip line on standard error", () => {
+  const fixture = new Fixture();
+  const release = fixture.mergeVersion("1.1.0", undefined, "Release 1.1.0");
+  fixture.git("tag", "1.1.0");
+  fixture.git("push", "-q", "origin", "refs/tags/1.1.0");
+  fixture.merge("A later merge", { "later.txt": "x\n" });
+  const tip = fixture.originGit("rev-parse", "main");
+  const shim = tempDir();
+  writeFileSync(join(shim, "gh"), '#!/bin/sh\nif [ "$2" = list ]; then printf "1.0.0\\n1.1.0\\n"; fi\n');
+  chmodSync(join(shim, "gh"), 0o755);
+  const env = { ...fixture.env, GITHUB_ACTIONS: "true", PATH: `${shim}:${process.env.PATH}` };
+  const bin = new URL("../script/semver/bin/release.js", import.meta.url).pathname;
+  const result = spawnSync(process.execPath, [bin], { cwd: fixture.root, env, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, "released 1.1.1\n");
+  const line = `major tag 1 not moved: release 1.1.0 (${release.slice(0, 7)}) is not the tip of main (${tip.slice(0, 7)}); the next 1.x release sets it\n`;
+  assert.equal(result.stderr, line);
+});

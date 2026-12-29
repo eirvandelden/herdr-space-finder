@@ -44,6 +44,8 @@ export class Fixture {
     this.env = cleanEnv();
     this.published = tagged ? ["1.0.0"] : [];
     this.created = [];
+    this.printed = [];
+    this.log = (line) => this.printed.push(line);
     this.minute = 0;
     mkdirSync(this.root);
     this.shell = new Shell(base, { env: this.env });

@@ -6,7 +6,7 @@ import { Shell } from "../script/semver/shell.js";
 import { FIXED_CLOCK, Fixture, cleanEnv, json, tempDir } from "./semver_fixture.js";
 
 const repository = (fixture, options = {}) =>
-  new Repository({ root: fixture.root, runner: fixture.runner(options), clock: FIXED_CLOCK });
+  new Repository({ root: fixture.root, runner: fixture.runner(options), clock: FIXED_CLOCK, log: fixture.log });
 const sectionOf = (changelog, version) =>
   new RegExp(`^## ${version.replace(/\./g, "\\.")} - [^\\n]*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(changelog)[1].trim();
 
@@ -171,7 +171,7 @@ test("a missing GitHub Release is created for a tag that exists", () => {
 const withCalls = (fixture) => {
   const calls = [];
   const runner = fixture.runner({ before: (command) => calls.push(command) });
-  return { calls, repository: new Repository({ root: fixture.root, runner, clock: FIXED_CLOCK }) };
+  return { calls, repository: new Repository({ root: fixture.root, runner, clock: FIXED_CLOCK, log: fixture.log }) };
 };
 
 test("subjectsSince lists every subject after the release point", () => {
@@ -222,9 +222,10 @@ test("reconcile moves a stale major tag to the newest release of its major", () 
   fixture.published.push("1.1.0");
   repository(fixture).reconcile();
   assert.equal(fixture.originGit("rev-parse", "1^{commit}"), sha);
+  assert.deepEqual(fixture.printed, []);
 });
 
-test("a rejected major tag push fails the run and the next run repairs it", () => {
+test("a rejected major tag push fails the run and a reconcile at the tip repairs it", () => {
   const fixture = new Fixture();
   fixture.git("tag", "1", "HEAD");
   fixture.git("push", "-q", "origin", "refs/tags/1");
@@ -238,6 +239,106 @@ test("a rejected major tag push fails the run and the next run repairs it", () =
   repository(fixture).reconcile();
   assert.equal(fixture.originGit("rev-parse", "1^{commit}"), fixture.originGit("rev-parse", "1.1.0^{commit}"));
   assert.deepEqual(fixture.created.map((call) => call.tag), ["1.1.0"]);
+});
+
+const short = (sha) => sha.slice(0, 7);
+const skipLine = (major, version, release, tip) =>
+  `major tag ${major} not moved: release ${version} (${short(release)}) is not the tip of main (${short(tip)}); the next ${major}.x release sets it`;
+
+// A release 1.1.0 that is already published, with a later merge on top: it is behind the tip.
+const releasedBehindTip = (fixture) => {
+  const release = fixture.mergeVersion("1.1.0", undefined, "Release 1.1.0");
+  fixture.git("tag", "1.1.0");
+  fixture.git("push", "-q", "origin", "refs/tags/1.1.0");
+  fixture.published.push("1.1.0");
+  fixture.merge("A later merge", { "later.txt": "x\n" });
+  return release;
+};
+
+// What GitHub does with a github.token push of a major tag at a commit that is not the tip of main.
+const refuseOffTip = (fixture) => (command) => {
+  const tag = command.find((word) => /^refs\/tags\/\d+$/.test(word));
+  if (!command.includes("push") || !tag) return;
+  const commit = fixture.git("rev-parse", `${tag}^{commit}`).trim();
+  if (commit !== fixture.originGit("rev-parse", "main")) throw new Shell.Failed("refusing to allow a GitHub App to create or update workflow");
+};
+
+test("a major tag behind the tip is skipped and the release still runs", () => {
+  const fixture = new Fixture();
+  const release = releasedBehindTip(fixture);
+  const tip = fixture.originGit("rev-parse", "main");
+  const released = repository(fixture, { before: refuseOffTip(fixture) }).publish();
+  assert.equal(released.toString(), "1.1.1");
+  assert.deepEqual(fixture.created.map((call) => call.tag), ["1.1.1"]);
+  assert.deepEqual(fixture.printed, [skipLine(1, "1.1.0", release, tip)]);
+  assert.equal(fixture.originGit("rev-parse", "1^{commit}"), fixture.originGit("rev-parse", "1.1.1^{commit}"));
+});
+
+test("reconcile skips a major tag whose release is not the tip", () => {
+  const fixture = new Fixture();
+  const release = releasedBehindTip(fixture);
+  repository(fixture).reconcile();
+  assert.equal(fixture.originGit("tag", "--list", "1"), "");
+  assert.deepEqual(fixture.printed, [skipLine(1, "1.1.0", release, fixture.originGit("rev-parse", "main"))]);
+});
+
+test("a major tag already at its release prints no skip line", () => {
+  const fixture = new Fixture();
+  const release = releasedBehindTip(fixture);
+  fixture.git("push", "-q", "origin", `${release}:refs/tags/1`);
+  const { calls, repository: subject } = withCalls(fixture);
+  subject.reconcile();
+  assert.deepEqual(fixture.printed, []);
+  assert.equal(calls.filter((command) => command.includes("push")).length, 0);
+});
+
+test("a merge between the fetch and the major tag push is seen", () => {
+  const fixture = new Fixture();
+  const release = fixture.mergeVersion("1.1.0", undefined, "Release 1.1.0");
+  fixture.git("tag", "1.1.0");
+  fixture.git("push", "-q", "origin", "refs/tags/1.1.0");
+  fixture.published.push("1.1.0");
+  let raced = false;
+  const before = (command) => {
+    if (raced || !command.includes("ls-remote") || !command.includes("refs/heads/main")) return;
+    raced = true;
+    fixture.advanceOrigin();
+  };
+  repository(fixture, { before }).reconcile();
+  assert.equal(fixture.originGit("tag", "--list", "1"), "");
+  assert.deepEqual(fixture.printed, [skipLine(1, "1.1.0", release, fixture.originGit("rev-parse", "main"))]);
+});
+
+test("a merge after the release push leaves the major tag and still creates the release", () => {
+  const fixture = new Fixture();
+  fixture.mergeFragment("shiny", "minor");
+  let pushed = false;
+  let raced = false;
+  const before = (command) => {
+    if (command.includes("--atomic")) pushed = true;
+    if (!pushed || raced || !command.includes("ls-remote") || !command.includes("refs/heads/main")) return;
+    raced = true;
+    fixture.advanceOrigin();
+  };
+  const released = repository(fixture, { before }).publish();
+  const release = fixture.originGit("rev-parse", "1.1.0^{commit}");
+  assert.equal(released.toString(), "1.1.0");
+  assert.deepEqual(fixture.created.map((call) => call.tag), ["1.1.0"]);
+  assert.equal(fixture.originGit("tag", "--list", "1"), "");
+  assert.equal(fixture.printed.at(-1), skipLine(1, "1.1.0", release, fixture.originGit("rev-parse", "main")));
+});
+
+test("the tip and the major tag come from one ls-remote", () => {
+  const fixture = new Fixture();
+  fixture.mergeVersion("1.1.0", undefined, "Release 1.1.0");
+  fixture.git("tag", "1.1.0");
+  fixture.git("push", "-q", "origin", "refs/tags/1.1.0");
+  fixture.published.push("1.1.0");
+  const { calls, repository: subject } = withCalls(fixture);
+  subject.reconcile();
+  const asks = calls.filter((command) => command.includes("ls-remote") && command.includes("refs/tags/1"));
+  assert.equal(asks.length, 1);
+  assert.ok(asks[0].includes("refs/heads/main"));
 });
 
 test("a stale checkout never moves the major tag backwards", () => {

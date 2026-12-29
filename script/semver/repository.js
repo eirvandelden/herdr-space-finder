@@ -38,16 +38,26 @@ export class Repository {
   #branch;
   #runner;
   #clock;
+  #log;
   #lastRefusal = "";
 
   /**
-   * @param {{root?: string, branch?: string, runner?: {call: function(string[]): string}, clock?: function(): Date}} [options]
+   * @param {{root?: string, branch?: string, runner?: {call: function(string[]): string}, clock?: function(): Date,
+   *          log?: function(string): void}} [options]
+   *   log receives each skip line without a newline; default: standard error
    */
-  constructor({ root = process.cwd(), branch = "main", runner = new Shell(root), clock = () => new Date() } = {}) {
+  constructor({
+    root = process.cwd(),
+    branch = "main",
+    runner = new Shell(root),
+    clock = () => new Date(),
+    log = (line) => process.stderr.write(`${line}\n`),
+  } = {}) {
     this.#root = root;
     this.#branch = branch;
     this.#runner = runner;
     this.#clock = clock;
+    this.#log = log;
   }
 
   /** @returns {boolean} */
@@ -92,7 +102,7 @@ export class Repository {
     throw new Shell.Failed(`the release push was rejected ${ATTEMPTS} times; the last refusal: ${this.#lastRefusal}`);
   }
 
-  /** @returns {void} */
+  /** @returns {void} repairs version tags, then sets each major tag whose newest release is the tip of main */
   reconcile() {
     const points = this.#releasePoints();
     const released = this.#published();
@@ -125,15 +135,35 @@ export class Repository {
       const top = newest.get(version.majorTag());
       if (!top || version.compare(top) > 0) newest.set(version.majorTag(), version);
     }
-    newest.forEach((version) => this.#moveMajorTag(version, true));
+    newest.forEach((version) => this.#moveMajorTag(version));
   }
 
-  #moveMajorTag(version, onlyWhenStale) {
+  // GitHub refuses a github.token push of a tag at an older commit once a workflow file changed after it,
+  // so a major tag moves only to the tip of main, read from origin right before the push.
+  #moveMajorTag(version) {
     const major = version.majorTag();
     const commit = this.#git("rev-parse", `refs/tags/${version}^{commit}`).trim();
-    if (onlyWhenStale && this.#remoteCommit(major) === commit) return;
+    const { tip, tag } = this.#advertised(major);
+    if (tag === commit) return;
+    if (tip !== commit) return this.#skipMajorTag(major, version, commit, tip);
     this.#git("tag", "-f", major, version.toString());
     this.#git("push", "--force", "origin", `refs/tags/${major}`);
+  }
+
+  #skipMajorTag(major, version, commit, tip) {
+    const short = (sha) => String(sha).slice(0, 7);
+    this.#log(
+      `major tag ${major} not moved: release ${version} (${short(commit)}) is not the tip of ${this.#branch} (${short(tip)}); ` +
+        `the next ${major}.x release sets it`,
+    );
+  }
+
+  // One round trip: origin's branch tip and the commit of a major tag. `--tags` would hide refs/heads.
+  #advertised(major) {
+    const head = `refs/heads/${this.#branch}`;
+    const output = this.#git("ls-remote", "origin", head, `refs/tags/${major}`, `refs/tags/${major}^{}`);
+    const refs = new Map(lines(output).map((line) => line.split(/\s+/)).map(([sha, name]) => [name, sha]));
+    return { tip: refs.get(head) ?? null, tag: refs.get(`refs/tags/${major}^{}`) ?? refs.get(`refs/tags/${major}`) ?? null };
   }
 
   // Oldest first: [sha, Version] of every release point, one per version. A release commit wins.
@@ -299,9 +329,9 @@ export class Repository {
     return null;
   }
 
-  // After the atomic push and outside every catch: a refused major tag push fails the run, and the next reconcile repairs it.
+  // After the atomic push and outside every catch: a refused major tag push still fails the run, and the next run sets the tag when its release is the tip.
   #released(version) {
-    this.#moveMajorTag(version, false);
+    this.#moveMajorTag(version);
     this.#createRelease(version.toString(), this.#git("rev-parse", "HEAD").trim());
     return version;
   }

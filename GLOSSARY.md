@@ -19,7 +19,7 @@
 - **Git answer** — `{ repo, linked }` for a place, or `null` when git says the place is no repository.
 - **Level** — `patch`, `minor` or `major`, ranked in that order; the highest level among a release's fragments sets the bump.
 - **Main checkout** — a space whose git common dir is `<toplevel>/.git`.
-- **Major tag** — the bare tag `N` that points at the newest release `N.y.z`.
+- **Major tag** — the bare tag `N` that follows the newest release `N.y.z`; the release sets it only when that release commit is the tip of `main`.
 - **Mod** — one directory `mods/<id>/` with a `mod.json`; `<id>` is what a user binds as `mod.open:<id>` and what a clone links into Herdr's home. Avoid: mod folder (**Folder** is a set of spaces).
 - **Opening filter** — the filter the finder opens on: `blocked` when any tab on any machine is blocked, else `done` when any tab is done, else `all`.
 - **Other-filter group** — the tabs that match the query but not the filter, without weak matches, shown below the divider only when a query is set and the filter is not `all`.

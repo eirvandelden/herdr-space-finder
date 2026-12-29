@@ -4,7 +4,7 @@ import { Repository } from "../script/semver/repository.js";
 import { Shell } from "../script/semver/shell.js";
 import { FIXED_CLOCK, Fixture } from "./semver_fixture.js";
 
-const repository = (fixture) => new Repository({ root: fixture.root, runner: fixture.runner(), clock: FIXED_CLOCK });
+const repository = (fixture) => new Repository({ root: fixture.root, runner: fixture.runner(), clock: FIXED_CLOCK, log: fixture.log });
 
 test("tags each untagged version at the merge that first holds it, then releases the next version", () => {
   const fixture = new Fixture();
