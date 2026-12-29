@@ -62,3 +62,14 @@ test("an entry without of uses the rules, one without list gives no folder", () 
     assert.equal(folder?.id ?? null, entry.list ? "w" : null);
   }
 });
+
+test("folderOf looks up a space's place once, however many folders there are", () => {
+  const s = { ...space("s1", "/work/s1"), tabs: [{ id: "t1" }] };
+  const list = ["a", "b", "c", "d", "e"].map((id) => f(id, `~/${id}`));
+  let scans = 0;
+  const ps = new Proxy([{ tab: "t1", cwd: "/Users/x/c/app" }], {
+    get: (target, name) => (name === "length" && scans++, Reflect.get(target, name)),
+  });
+  assert.equal(folderOf(s, data(list), ps), "c");
+  assert.equal(scans, 1);
+});
