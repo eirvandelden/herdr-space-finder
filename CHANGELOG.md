@@ -4,6 +4,12 @@ All notable changes to this project are in this file. The format follows [Keep a
 
 A release is a tag `X.Y.Z` and a GitHub Release that holds its section below. The Release workflow cuts one on each merge to `main`; 0.1.0 to 0.4.0 are signed tags made by hand.
 
+## 0.11.1 - 2026-12-29
+
+### Fixed
+
+- Matching spaces to folders does less work on each render: every folder rule is built once, and a space's place is read once. This targets the "interrupted" error when the finder opens with many spaces and folder rules.
+
 ## 0.11.0 - 2026-12-23
 
 ### Changed
