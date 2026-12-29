@@ -51,3 +51,22 @@ test("a remote space uses only its own machine's folders", () => {
   assert.equal(map.get(remote), vps);
   assert.equal(treeFolders([remote], { "": { list: [local], of: {} } }, []).get(remote), null);
 });
+
+test("repeated calls build each folder rule once", () => {
+  const Real = RegExp;
+  const built = [];
+  globalThis.RegExp = class extends Real {
+    constructor(...args) {
+      super(...args);
+      built.push(this.source);
+    }
+  };
+  try {
+    const spaces = ["a", "b", "c"].map((name) => found(name, null));
+    const data = { "": { list: [folder("f1", "~/cachecheck-one"), folder("f2", "cachecheck-two")], of: {} } };
+    for (let i = 0; i < 3; i++) treeFolders(spaces, data, []);
+    assert.equal(built.filter((source) => source.includes("cachecheck")).length, 2);
+  } finally {
+    globalThis.RegExp = Real;
+  }
+});

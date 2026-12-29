@@ -63,21 +63,13 @@ test("an entry without of uses the rules, one without list gives no folder", () 
   }
 });
 
-test("rule builds each pattern once", () => {
-  assert.equal(rule("~/code/*/app"), rule("~/code/*/app"));
-  assert.equal(rule("  "), rule("  "));
-});
-
-test("rule gives the same answer for a pattern with spaces around it", () => {
-  assert.equal(rule(" caren ").source, rule("caren").source);
-});
-
 test("folderOf looks up a space's place once, however many folders there are", () => {
   const s = { ...space("s1", "/work/s1"), tabs: [{ id: "t1" }] };
   const list = ["a", "b", "c", "d", "e"].map((id) => f(id, `~/${id}`));
-  let finds = 0;
-  const ps = [{ tab: "t1", cwd: "/Users/x/c/app" }];
-  ps.find = (...args) => (finds++, Array.prototype.find.apply(ps, args));
+  let scans = 0;
+  const ps = new Proxy([{ tab: "t1", cwd: "/Users/x/c/app" }], {
+    get: (target, name) => (name === "length" && scans++, Reflect.get(target, name)),
+  });
   assert.equal(folderOf(s, data(list), ps), "c");
-  assert.equal(finds, 1);
+  assert.equal(scans, 1);
 });
