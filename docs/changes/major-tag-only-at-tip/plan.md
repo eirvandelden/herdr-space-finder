@@ -221,7 +221,9 @@ With M majors merged on `HEAD`:
 2. Write the regression test "a major tag behind the tip is skipped and the release still runs" with a runner that refuses a major tag push at a commit that is not origin's `main`. Run it; watch it fail on the refusal.
 3. Add the `log` option, `#advertised` and the tip guard in `#moveMajorTag`; drop the flag; let `#released` use the same flow. Run the regression test; watch it pass.
 4. Pass `log: fixture.log` at every `Repository` construction in the tests.
-5. Add the other tests in `## Proof
+5. Add the other tests in the Proof list below.
+
+## Proof
 
 - `reconcile` skips a major tag behind the tip → `test/semver_repository.test.js` `reconcile skips a major tag whose release is not the tip`
 - A refused push behind the tip no longer fails the release (regression, written first) → `test/semver_repository.test.js` `a major tag behind the tip is skipped and the release still runs`
