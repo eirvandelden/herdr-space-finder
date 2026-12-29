@@ -54,7 +54,8 @@ function spaceAvatar(name) {
 // Folder rules copied from jankeesvw/herdr-space-folders, mods/space-folders/folders.js at commit
 // ef14c74 (MIT, Copyright (c) 2026 Jankees van Woezik, see LICENSE-SPACE-FOLDERS). Changes from the source:
 // all() is dropped; folders() takes the frozen copy as `all`, is not exported, and fills a missing list or
-// of; placeOf is the finder's own copy. Source order is kept; each run of left-out source lines is one comment.
+// of; placeOf is the finder's own copy; rule() is the source's rule() renamed build() plus a cache; folderOf() reads
+// the place once. Source order is kept; each run of left-out source lines is one comment.
 // … MOD, NEW_FOLDER, URGENT, FILLS, FILTER, HOSTS, hostOf, filterMachine, machineShown, agentShown, FILE omitted
 const key = (machine) => machine ?? "";
 const folders = (all, machine) => ({ list: [], of: {}, ...all[key(machine)] });
@@ -72,7 +73,7 @@ const placeOf = (s, ps) => {
 
 // A rule of "Collect spaces from" takes a folder and everything in it. "~" is any home, "*" any
 // one folder name, and a rule starting with neither "/" nor "~" is a folder name at any depth.
-function build(pattern) {
+function build(pattern) { // was `export function rule`; see the cache below
   const p = pattern.trim().replace(/\/+$/, "");
   if (!p) return null;
   const body = p.replace(/^~/, "\u0000").split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")
@@ -81,7 +82,8 @@ function build(pattern) {
 }
 
 // Changed from the source: each pattern is built once. reach() asks for every rule of every folder on every render,
-// and the host interrupted a render with many spaces inside this work.
+// and the host interrupted a render with many spaces inside this work. The cache never shrinks: it holds one small
+// RegExp per distinct pattern for the life of the module, which is accepted.
 const built = new Map();
 export function rule(pattern) {
   if (!built.has(pattern)) built.set(pattern, build(pattern));
